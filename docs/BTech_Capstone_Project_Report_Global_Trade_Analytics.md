@@ -1,5 +1,5 @@
 # A PROJECT REPORT ON
-# **“GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM”**
+# **“GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM”**
 
 ### SUBMITTED TO
 ## **SHIVAJI UNIVERSITY, KOLHAPUR**
@@ -11,16 +11,17 @@
 ### SUBMITTED BY:
 | Title | Name of Student | PRN No. |
 | :---: | :--- | :---: |
-| **MR.** | **DHAIRYASHEEL GAIKWAD** | **2103001** |
-| **MR.** | **PRATIK PATIL** | **2103014** |
-| **MISS.** | **SANIKA KULKARNI** | **2103028** |
-| **MISS.** | **ANANYA JOSHI** | **2103042** |
+| **MR.** | **AJAY DESAI** | **23UCS027** |
+| **MR.** | **DHAIRYASHEEL GAIKWAD** | **23UCS033** |
+| **MR.** | **RAJ KADAM** | **23UCS045** |
+| **MR.** | **VIRAJ KADAM** | **23UCS048** |
+| **MR.** | **AMOGH PUJARI** | **22UCS005** |
 
 ---
 
 ### UNDER THE GUIDANCE OF:
-### **DR. P. M. GAVALI**
-*(Associate Professor, Department of Computer Science & Engineering)*
+### **PROF. K. S. KADAM**
+*(Department of Computer Science & Engineering)*
 
 <br>
 
@@ -48,24 +49,25 @@
 This is to certify that the project work entitled:
 
 <div align="center">
-  <h3><strong>“GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM”</strong></h3>
+  <h3><strong>“GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM”</strong></h3>
 </div>
 
 is a bonafide record of project work carried out in this institute by:
 
 | Title | Name of Student | PRN No. |
 | :---: | :--- | :---: |
-| **MR.** | **DHAIRYASHEEL GAIKWAD** | **2103001** |
-| **MR.** | **PRATIK PATIL** | **2103014** |
-| **MISS.** | **SANIKA KULKARNI** | **2103028** |
-| **MISS.** | **ANANYA JOSHI** | **2103042** |
+| **MR.** | **AJAY DESAI** | **23UCS027** |
+| **MR.** | **DHAIRYASHEEL GAIKWAD** | **23UCS033** |
+| **MR.** | **RAJ KADAM** | **23UCS045** |
+| **MR.** | **VIRAJ KADAM** | **23UCS048** |
+| **MR.** | **AMOGH PUJARI** | **22UCS005** |
 
 in partial fulfillment of the requirements for the award of the degree of **Bachelor of Technology in Computer Science & Engineering** prescribed by **Shivaji University, Kolhapur** for the academic year **2026–2027**.
 
 <br><br>
 
 ___________________________ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ___________________________  
-**DR. P. M. GAVALI** &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; **PROF. (DR.) D. V. KODAVADE**  
+**PROF. K. S. KADAM** &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; **PROF. (DR.) D. V. KODAVADE**  
 Project Guide &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Head of Department  
 Department of CSE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Department of CSE  
 
@@ -87,7 +89,7 @@ Director, D.K.T.E. Society's TEI, Ichalkaranji
 
 ## **DECLARATION**
 
-We hereby declare that the project work report entitled **“GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM”**, which is being submitted to **D.K.T.E. Society’s Textile and Engineering Institute, Ichalkaranji**, affiliated to **Shivaji University, Kolhapur**, in partial fulfillment of the degree of **Bachelor of Technology in Computer Science and Engineering**, is a bonafide record of the work carried out by us. 
+We hereby declare that the project work report entitled **“GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM”**, which is being submitted to **D.K.T.E. Society’s Textile and Engineering Institute, Ichalkaranji**, affiliated to **Shivaji University, Kolhapur**, in partial fulfillment of the degree of **Bachelor of Technology in Computer Science and Engineering**, is a bonafide record of the work carried out by us. 
 
 The material contained in this report has not been submitted to any other university or institution for the award of any degree or diploma. Further, we declare that we have not violated any of the provisions under the Copyright and Piracy / Cyber / Intellectual Property Rights (IPR) Acts amended from time to time.
 
@@ -95,14 +97,15 @@ The material contained in this report has not been submitted to any other univer
 
 | Title | Name of Student | PRN No. | Signature |
 | :---: | :--- | :---: | :---: |
-| **MR.** | **DHAIRYASHEEL GAIKWAD** | **2103001** | ____________________ |
-| **MR.** | **PRATIK PATIL** | **2103014** | ____________________ |
-| **MISS.** | **SANIKA KULKARNI** | **2103028** | ____________________ |
-| **MISS.** | **ANANYA JOSHI** | **2103042** | ____________________ |
+| **MR.** | **AJAY DESAI** | **23UCS027** | ____________________ |
+| **MR.** | **DHAIRYASHEEL GAIKWAD** | **23UCS033** | ____________________ |
+| **MR.** | **RAJ KADAM** | **23UCS045** | ____________________ |
+| **MR.** | **VIRAJ KADAM** | **23UCS048** | ____________________ |
+| **MR.** | **AMOGH PUJARI** | **22UCS005** | ____________________ |
 
 <br>
 **Place:** Ichalkaranji  
-**Date:** 21st October 2026  
+**Date:** 22nd October 2026  
 
 ---
 
@@ -110,7 +113,7 @@ The material contained in this report has not been submitted to any other univer
 
 ## **ACKNOWLEDGEMENT**
 
-With great pleasure, we wish to express our deep sense of gratitude to our project guide **Dr. P. M. Gavali**, Associate Professor in the Department of Computer Science and Engineering, for his invaluable guidance, continuous support, critical suggestions, and encouragement throughout the ideation, implementation, and completion of this project work.
+With great pleasure, we wish to express our deep sense of gratitude to our project guide **Prof. K. S. Kadam**, Department of Computer Science and Engineering, for his invaluable guidance, continuous support, critical suggestions, and encouragement throughout the ideation, implementation, and completion of this project work.
 
 We would like to take this opportunity to express our sincere gratitude to our Head of Department, **Prof. (Dr.) D. V. Kodavade**, for providing excellent infrastructural facilities, technical resources, and academic support throughout our undergraduate program.
 
@@ -126,10 +129,11 @@ Finally, we express our profound gratitude to our parents, family members, and p
 
 | Name of Student | PRN No. |
 | :--- | :---: |
-| **MR. DHAIRYASHEEL GAIKWAD** | **2103001** |
-| **MR. PRATIK PATIL** | **2103014** |
-| **MISS. SANIKA KULKARNI** | **2103028** |
-| **MISS. ANANYA JOSHI** | **2103042** |
+| **MR. AJAY DESAI** | **23UCS027** |
+| **MR. DHAIRYASHEEL GAIKWAD** | **23UCS033** |
+| **MR. RAJ KADAM** | **23UCS045** |
+| **MR. VIRAJ KADAM** | **23UCS048** |
+| **MR. AMOGH PUJARI** | **22UCS005** |
 
 ---
 
@@ -139,7 +143,7 @@ Finally, we express our profound gratitude to our parents, family members, and p
 
 Cross-border merchandise trade accounts for over **\$25 Trillion** in annual transactions and serves as the primary engine of international economic growth, sovereign balance of payments, and multinational supply chain security. Despite the strategic criticality of trade figures published by the United Nations Statistics Division (UN Comtrade), current analytical methodologies suffer from three fundamental deficiencies: (1) **Data Silos and Fragmentation**, where empirical records remain trapped in static annual CSV files or basic aggregate dashboards without peer-reviewed macroeconomic indices; (2) **Absence of Counterfactual "What-If" Policy Simulation**, leaving trade negotiators and enterprise procurement executives unable to model the quantitative impacts of prospective bilateral tariffs, domestic price pass-through, and third-party trade diversion; and (3) **Methodologically Flawed Forecasting**, where models either suffer from lookahead temporal data leakage or fail to provide side-by-side parsimony metrics across competing time-series paradigms.
 
-To resolve these challenges, this capstone engineering project presents the **Global Trade Analytics and Predictive Intelligence Platform**—an enterprise-grade, containerized full-stack system built using **FastAPI (Python 3.12)**, **React 19**, **SQLite with Write-Ahead Logging (WAL)**, and **Nginx**. The platform integrates four novel technological modules:
+To resolve these challenges, this capstone engineering project presents the **Global Trade Analytics and Predictive System**—an enterprise-grade, containerized full-stack system built using **FastAPI (Python 3.12)**, **React 19**, **SQLite with Write-Ahead Logging (WAL)**, and **Nginx**. The platform integrates four novel technological modules:
 
 1. **Automated UN Comtrade Data Engineering Pipeline**: Features a composite 5-tuple deduplication index `(refYear, reporterISO, partnerISO, flowCode, cmdCode)`, schema sanitization, missing-value imputation, and an asynchronous background sync scheduler querying the live UN Comtrade v1 REST API.
 2. **Specialized International Economic Metric Suite**: Real-time evaluation of the **Lafay Trade Balance Index (TBI)** $[-100, +100]$, **Balassa Revealed Comparative Advantage (RTA)**, **Grubel-Lloyd Intra-Industry Trade Overlap (GLI)**, and **Hirschman-Herfindahl Concentration Index (HHI)** across 190 sovereign nations.
@@ -1144,7 +1148,7 @@ npm run dev
 
 ### Proposed Paper Submission
 * **Title**: *“An Enterprise Framework for Counterfactual Policy Simulation and Multi-Model Time-Series Forecasting in Global Merchandise Trade”*
-* **Authors**: Dhairyasheel Gaikwad, Pratik Patil, Sanika Kulkarni, Ananya Joshi, Dr. P. M. Gavali
+* **Authors**: Ajay Desai, Dhairyasheel Gaikwad, Raj Kadam, Viraj Kadam, Amogh Pujari, Prof. K. S. Kadam
 * **Target Publication**: IEEE International Conference on Data Science and Artificial Intelligence / Springer Lecture Notes in Networks and Systems (LNNS).
 * **Current Status**: Manuscript drafted; empirical benchmarks and methodology sections compiled from this report.
 

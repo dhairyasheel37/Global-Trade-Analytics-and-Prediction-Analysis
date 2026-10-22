@@ -166,10 +166,11 @@ def build_report():
 
     students_data = [
         ("Title", "Name of Student", "PRN No."),
-        ("MR.", "DHAIRYASHEEL GAIKWAD", "2103001"),
-        ("MR.", "PRATIK PATIL", "2103014"),
-        ("MISS.", "SANIKA KULKARNI", "2103028"),
-        ("MISS.", "ANANYA JOSHI", "2103042")
+        ("MR.", "AJAY DESAI", "23UCS027"),
+        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033"),
+        ("MR.", "RAJ KADAM", "23UCS045"),
+        ("MR.", "VIRAJ KADAM", "23UCS048"),
+        ("MR.", "AMOGH PUJARI", "22UCS005")
     ]
 
     # =========================================================================
@@ -184,7 +185,7 @@ def build_report():
     r.font.size = Pt(14)
     r.bold = True
     
-    r_title = p.add_run("“GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM”\n")
+    r_title = p.add_run("“GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM”\n")
     r_title.font.name = "Times New Roman"
     r_title.font.size = Pt(17)
     r_title.bold = True
@@ -212,7 +213,7 @@ def build_report():
     r_by.font.size = Pt(12)
     r_by.bold = True
     
-    st_table = doc.add_table(rows=5, cols=3)
+    st_table = doc.add_table(rows=6, cols=3)
     st_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     for row_idx, row_vals in enumerate(students_data):
         for col_idx, text in enumerate(row_vals):
@@ -227,7 +228,7 @@ def build_report():
     r_g1.font.name = "Times New Roman"
     r_g1.font.size = Pt(12)
     r_g1.bold = True
-    r_g2 = p_guide.add_run("DR. P. M. GAVALI\n(Associate Professor, Dept. of CSE)")
+    r_g2 = p_guide.add_run("PROF. K. S. KADAM\n(Dept. of Computer Science & Engineering)")
     r_g2.font.name = "Times New Roman"
     r_g2.font.size = Pt(13)
     r_g2.bold = True
@@ -274,13 +275,13 @@ def build_report():
     p_cert_body.paragraph_format.line_spacing = 1.3
     p_cert_body.paragraph_format.space_after = Pt(12)
     r_cb = p_cert_body.add_run(
-        "This is to certify that, project work entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM” "
+        "This is to certify that, project work entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM” "
         "is a bonafide record of project work carried out in this college by:\n"
     )
     r_cb.font.name = "Times New Roman"
     r_cb.font.size = Pt(12)
 
-    cert_table = doc.add_table(rows=5, cols=3)
+    cert_table = doc.add_table(rows=6, cols=3)
     cert_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     for row_idx, row_vals in enumerate(students_data):
         for col_idx, text in enumerate(row_vals):
@@ -301,7 +302,7 @@ def build_report():
     p_signs.paragraph_format.space_before = Pt(28)
     p_signs.paragraph_format.space_after = Pt(18)
     r_s = p_signs.add_run(
-        "DR. P. M. GAVALI\n(PROJECT GUIDE)\n\n\n"
+        "PROF. K. S. KADAM\n(PROJECT GUIDE)\n\n\n"
         "PROF. (DR.) D. V. KODAVADE                  PROF. (DR.) L. S. ADMUTHE\n"
         "(HOD CSE DEPT.)                             (DIRECTOR)\n\n\n"
         "EXAMINER: ________________\n"
@@ -319,21 +320,22 @@ def build_report():
     add_heading_styled(doc, "DECLARATION", level=1)
     add_body_p(
         doc,
-        "We hereby declare that, the project work report entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM” "
+        "We hereby declare that, the project work report entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM” "
         "which is being submitted to D.K.T.E. Society’s Textile and Engineering Institute Ichalkaranji, affiliated to "
         "Shivaji University,Kolhapur is in partial fulfillment of degree B.Tech.(CSE). It is a bonafide report of the work carried out by us. "
         "The material contained in this report has not been submitted to any university or institution for the award of any degree. "
         "Further, we declare that we have not violated any of the provisions under Copyright and Piracy / Cyber / IPR Act amended from time to time."
     )
     
-    decl_table = doc.add_table(rows=5, cols=4)
+    decl_table = doc.add_table(rows=6, cols=4)
     decl_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     decl_data = [
         ("Title", "Name", "PRN", "Signature"),
-        ("MR.", "DHAIRYASHEEL GAIKWAD", "2103001", "_________________"),
-        ("MR.", "PRATIK PATIL", "2103014", "_________________"),
-        ("MISS.", "SANIKA KULKARNI", "2103028", "_________________"),
-        ("MISS.", "ANANYA JOSHI", "2103042", "_________________")
+        ("MR.", "AJAY DESAI", "23UCS027", "_________________"),
+        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033", "_________________"),
+        ("MR.", "RAJ KADAM", "23UCS045", "_________________"),
+        ("MR.", "VIRAJ KADAM", "23UCS048", "_________________"),
+        ("MR.", "AMOGH PUJARI", "22UCS005", "_________________")
     ]
     for row_idx, row_vals in enumerate(decl_data):
         for col_idx, text in enumerate(row_vals):
@@ -348,7 +350,7 @@ def build_report():
     add_heading_styled(doc, "ACKNOWLEDGEMENT", level=1)
     add_body_p(
         doc,
-        "With great pleasure we wish to express our deep sense of gratitude to Dr. P. M. Gavali for his valuable guidance, "
+        "With great pleasure we wish to express our deep sense of gratitude to Prof. K. S. Kadam for his valuable guidance, "
         "support, and encouragement in the completion of this project report."
     )
     add_body_p(
@@ -365,10 +367,11 @@ def build_report():
     p_ack_sign.paragraph_format.space_before = Pt(18)
     p_ack_sign.add_run(
         "Thank you,\n"
-        "MR.   DHAIRYASHEEL GAIKWAD       2103001\n"
-        "MR.   PRATIK PATIL               2103014\n"
-        "MISS. SANIKA KULKARNI            2103028\n"
-        "MISS. ANANYA JOSHI               2103042"
+        "MR.   AJAY DESAI                 23UCS027\n"
+        "MR.   DHAIRYASHEEL GAIKWAD       23UCS033\n"
+        "MR.   RAJ KADAM                  23UCS045\n"
+        "MR.   VIRAJ KADAM                23UCS048\n"
+        "MR.   AMOGH PUJARI               22UCS005"
     ).font.name = "Times New Roman"
 
     doc.add_page_break()
@@ -387,7 +390,7 @@ def build_report():
     )
     add_body_p(
         doc,
-        "This project delivers the Global Trade Analytics and Predictive Intelligence Platform—a containerized full-stack enterprise architecture "
+        "This project delivers the Global Trade Analytics and Predictive System—a containerized full-stack enterprise architecture "
         "engineered using FastAPI (Python 3.12), React 19, SQLite with Write-Ahead Logging (WAL), and Nginx reverse proxying. The platform provides: "
         "(1) An automated data engineering pipeline enforcing composite deduplication (refYear, reporterISO, partnerISO, flowCode, cmdCode) with live "
         "UN Comtrade v1 REST API background synchronization; (2) Formal international trade economic indices including Lafay Trade Balance Index (TBI) "
@@ -799,7 +802,7 @@ def prepare_time_series_features(df: pd.DataFrame, target_col: str = "primaryVal
     add_body_p(
         doc,
         "Paper Title: “An Enterprise Framework for Counterfactual Policy Simulation and Multi-Model Time-Series Forecasting in Global Merchandise Trade”\n"
-        "Authors: Dhairyasheel Gaikwad, Pratik Patil, Sanika Kulkarni, Ananya Joshi, Dr. P. M. Gavali\n"
+        "Authors: Ajay Desai, Dhairyasheel Gaikwad, Raj Kadam, Viraj Kadam, Amogh Pujari, Prof. K. S. Kadam\n"
         "Target Conference: IEEE International Conference on Data Science and Artificial Intelligence."
     )
 

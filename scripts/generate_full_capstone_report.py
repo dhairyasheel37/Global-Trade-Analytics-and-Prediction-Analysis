@@ -2,11 +2,11 @@
 B.Tech Capstone Project Report Generator (55-60 Pages Target)
 Strictly conforming to Shivaji University, Kolhapur and D.K.T.E. Society's TEI, Ichalkaranji template.
 Registered Students:
-1. Dhairyasheel Gaikwad (PRN: 23UCS033)
-2. Viraj Kadam (PRN: 23UCS048)
-3. Ajay Desai (PRN: 23UCS027)
-4. Raj Kadam (PRN: 23UCS045)
-Project Guide: Dr. P. M. Gavali (Associate Professor, Dept. of CSE)
+1. Ajay Desai (PRN: 23UCS027)
+2. Dhairyasheel Gaikwad (PRN: 23UCS033)
+3. Raj Kadam (PRN: 23UCS045)
+4. Viraj Kadam (PRN: 23UCS048)
+Project Guide: Prof. K. S. Kadam (Dept. of CSE)
 HOD: Prof. (Dr.) D. V. Kodavade
 Director: Prof. (Dr.) L. S. Admuthe
 """
@@ -25,6 +25,8 @@ SCREENSHOTS_DIR = os.path.join(BASE_DIR, "docs", "screenshots")
 TARGET_DOCX = os.path.join(BASE_DIR, "docs", "BTech_Capstone_Project_Report_DKTE_CSE_2026_2027.docx")
 ALT_DOCX_1 = os.path.join(BASE_DIR, "docs", "BTech_Project_Report_DKTE_CSE_Global_Trade_Analytics.docx")
 ALT_DOCX_2 = os.path.join(BASE_DIR, "docs", "BTech_Capstone_Project_Report_Global_Trade_Analytics.docx")
+UPDATED_DOCX_1 = os.path.join(BASE_DIR, "docs", "BTech_Capstone_Project_Report_DKTE_CSE_2026_2027_Updated.docx")
+UPDATED_DOCX_2 = os.path.join(BASE_DIR, "docs", "Global_Trade_Analytics_and_Predictive_System_Report.docx")
 
 def set_cell_background(cell, fill_hex):
     tcPr = cell._element.get_or_add_tcPr()
@@ -161,10 +163,11 @@ def generate_report():
 
     students_data = [
         ("Title", "Name of Student", "PRN No."),
-        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033"),
-        ("MR.", "VIRAJ KADAM", "23UCS048"),
         ("MR.", "AJAY DESAI", "23UCS027"),
-        ("MR.", "RAJ KADAM", "23UCS045")
+        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033"),
+        ("MR.", "RAJ KADAM", "23UCS045"),
+        ("MR.", "VIRAJ KADAM", "23UCS048"),
+        ("MR.", "AMOGH PUJARI", "22UCS005")
     ]
 
     # =========================================================================
@@ -179,7 +182,7 @@ def generate_report():
     r.font.size = Pt(14)
     r.bold = True
     
-    r_title = p.add_run("“GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM”\n")
+    r_title = p.add_run("“GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM”\n")
     r_title.font.name = "Times New Roman"
     r_title.font.size = Pt(17)
     r_title.bold = True
@@ -207,7 +210,7 @@ def generate_report():
     r_by.font.size = Pt(12)
     r_by.bold = True
     
-    st_table = doc.add_table(rows=5, cols=3)
+    st_table = doc.add_table(rows=6, cols=3)
     st_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     for row_idx, row_vals in enumerate(students_data):
         for col_idx, text in enumerate(row_vals):
@@ -222,7 +225,7 @@ def generate_report():
     r_g1.font.name = "Times New Roman"
     r_g1.font.size = Pt(12)
     r_g1.bold = True
-    r_g2 = p_guide.add_run("DR. P. M. GAVALI\n(Associate Professor, Dept. of CSE)")
+    r_g2 = p_guide.add_run("PROF. K. S. KADAM\n(Dept. of Computer Science & Engineering)")
     r_g2.font.name = "Times New Roman"
     r_g2.font.size = Pt(13)
     r_g2.bold = True
@@ -269,13 +272,13 @@ def generate_report():
     p_cert_body.paragraph_format.line_spacing = 1.3
     p_cert_body.paragraph_format.space_after = Pt(12)
     r_cb = p_cert_body.add_run(
-        "This is to certify that, project work entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM” "
+        "This is to certify that, project work entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM” "
         "is a bonafide record of project work carried out in this college by:\n"
     )
     r_cb.font.name = "Times New Roman"
     r_cb.font.size = Pt(12)
 
-    cert_table = doc.add_table(rows=5, cols=3)
+    cert_table = doc.add_table(rows=6, cols=3)
     cert_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     for row_idx, row_vals in enumerate(students_data):
         for col_idx, text in enumerate(row_vals):
@@ -296,7 +299,7 @@ def generate_report():
     p_signs.paragraph_format.space_before = Pt(28)
     p_signs.paragraph_format.space_after = Pt(18)
     r_s = p_signs.add_run(
-        "DR. P. M. GAVALI\n(PROJECT GUIDE)\n\n\n"
+        "PROF. K. S. KADAM\n(PROJECT GUIDE)\n\n\n"
         "PROF. (DR.) D. V. KODAVADE                  PROF. (DR.) L. S. ADMUTHE\n"
         "(HOD CSE DEPT.)                             (DIRECTOR)\n\n\n"
         "EXAMINER: ________________\n"
@@ -314,21 +317,22 @@ def generate_report():
     add_heading_styled(doc, "DECLARATION", level=1)
     add_body_p(
         doc,
-        "We hereby declare that, the project work report entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE INTELLIGENCE PLATFORM” "
+        "We hereby declare that, the project work report entitled “GLOBAL TRADE ANALYTICS AND PREDICTIVE SYSTEM” "
         "which is being submitted to D.K.T.E. Society’s Textile and Engineering Institute Ichalkaranji, affiliated to "
         "Shivaji University, Kolhapur is in partial fulfillment of degree B.Tech.(CSE). It is a bonafide report of the work carried out by us. "
         "The material contained in this report has not been submitted to any university or institution for the award of any degree. "
         "Further, we declare that we have not violated any of the provisions under Copyright and Piracy / Cyber / IPR Act amended from time to time."
     )
     
-    decl_table = doc.add_table(rows=5, cols=4)
+    decl_table = doc.add_table(rows=6, cols=4)
     decl_table.alignment = WD_TABLE_ALIGNMENT.CENTER
     decl_data = [
         ("Title", "Name", "PRN", "Signature"),
-        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033", "_________________"),
-        ("MR.", "VIRAJ KADAM", "23UCS048", "_________________"),
         ("MR.", "AJAY DESAI", "23UCS027", "_________________"),
-        ("MR.", "RAJ KADAM", "23UCS045", "_________________")
+        ("MR.", "DHAIRYASHEEL GAIKWAD", "23UCS033", "_________________"),
+        ("MR.", "RAJ KADAM", "23UCS045", "_________________"),
+        ("MR.", "VIRAJ KADAM", "23UCS048", "_________________"),
+        ("MR.", "AMOGH PUJARI", "22UCS005", "_________________")
     ]
     for row_idx, row_vals in enumerate(decl_data):
         for col_idx, text in enumerate(row_vals):
@@ -343,7 +347,7 @@ def generate_report():
     add_heading_styled(doc, "ACKNOWLEDGEMENT", level=1)
     add_body_p(
         doc,
-        "With great pleasure we wish to express our deep sense of gratitude to Dr. P. M. Gavali for his valuable guidance, "
+        "With great pleasure we wish to express our deep sense of gratitude to Prof. K. S. Kadam for his valuable guidance, "
         "support, and encouragement in the completion of this project report."
     )
     add_body_p(
@@ -360,10 +364,11 @@ def generate_report():
     p_ack_sign.paragraph_format.space_before = Pt(18)
     p_ack_sign.add_run(
         "Thank you,\n\n"
-        "MR.   DHAIRYASHEEL GAIKWAD       23UCS033\n"
-        "MR.   VIRAJ KADAM                23UCS048\n"
         "MR.   AJAY DESAI                 23UCS027\n"
-        "MR.   RAJ KADAM                  23UCS045"
+        "MR.   DHAIRYASHEEL GAIKWAD       23UCS033\n"
+        "MR.   RAJ KADAM                  23UCS045\n"
+        "MR.   VIRAJ KADAM                23UCS048\n"
+        "MR.   AMOGH PUJARI               22UCS005"
     ).font.name = "Times New Roman"
 
     doc.add_page_break()
@@ -383,7 +388,7 @@ def generate_report():
     )
     add_body_p(
         doc,
-        "To resolve these challenges, this capstone engineering project delivers the Global Trade Analytics and Predictive Intelligence Platform—a "
+        "To resolve these challenges, this capstone engineering project delivers the Global Trade Analytics and Predictive System—a "
         "containerized, production-grade enterprise software architecture developed using FastAPI (Python 3.12), React 19, SQLite with Write-Ahead "
         "Logging (WAL), and Nginx reverse proxying. The platform incorporates: (1) An automated data engineering ingestion pipeline that enforces schema "
         "validation across 15 mandatory customs attributes, coerces corrupt numerical records, and eliminates duplicates via composite 5-tuple deduplication "
@@ -630,7 +635,7 @@ def generate_report():
     add_heading_styled(doc, "Objectives", level=2)
     add_body_p(
         doc,
-        "To decisively overcome these foundational deficiencies, the Global Trade Analytics and Predictive Intelligence Platform was engineered with six "
+        "To decisively overcome these foundational deficiencies, the Global Trade Analytics and Predictive System was engineered with six "
         "primary technical and research objectives:"
     )
     add_bullet_item(
@@ -772,7 +777,7 @@ def generate_report():
     add_heading_styled(doc, "Literature overview", level=2)
     add_body_p(
         doc,
-        "The conceptual, econometric, and mathematical foundations of the Global Trade Analytics and Predictive Intelligence Platform "
+        "The conceptual, econometric, and mathematical foundations of the Global Trade Analytics and Predictive System "
         "are established upon six seminal works in international trade theory, quantitative econometrics, and predictive machine learning:"
     )
     
@@ -1662,7 +1667,7 @@ CMD ["nginx", "-g", "daemon off;"]
     )
     add_body_p(
         doc,
-        "Dhairyasheel Gaikwad, Viraj Kadam, Ajay Desai, Raj Kadam, and Dr. P. M. Gavali\n"
+        "Ajay Desai, Dhairyasheel Gaikwad, Raj Kadam, Viraj Kadam, Amogh Pujari, and Prof. K. S. Kadam\n"
         "Department of Computer Science & Engineering, D.K.T.E. Society’s Textile & Engineering Institute, Ichalkaranji",
         bold_prefix="Authors: "
     )
@@ -1730,7 +1735,7 @@ CMD ["nginx", "-g", "daemon off;"]
         add_body_p(doc, b)
 
     # Save to all viable output paths
-    for target in [TARGET_DOCX, ALT_DOCX_1, ALT_DOCX_2]:
+    for target in [UPDATED_DOCX_1, UPDATED_DOCX_2, TARGET_DOCX, ALT_DOCX_1, ALT_DOCX_2]:
         try:
             doc.save(target)
             print(f"Successfully saved Word report to: {target}")
