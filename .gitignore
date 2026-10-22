@@ -21,10 +21,17 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# Database temporary files
+# Database files
+*.db
 *.db-wal
 *.db-shm
 *.db.granular_backup
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.corrupt_*
+docs_backup_*/
+data/trade_data.db
 
 # OS Generated
 .DS_Store

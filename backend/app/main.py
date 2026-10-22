@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,8 +39,9 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    # Start automated UN Comtrade background sync scheduler
-    sync_service.start_scheduler()
+    # Start automated UN Comtrade background sync scheduler only if enabled (default OFF)
+    if os.getenv("ENABLE_SYNC_SCHEDULER") == "1":
+        sync_service.start_scheduler()
 
     logger.info("Application startup complete.")
     yield
