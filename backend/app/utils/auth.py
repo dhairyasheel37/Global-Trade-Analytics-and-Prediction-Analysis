@@ -1,3 +1,4 @@
+import os
 import bcrypt
 import jwt
 from datetime import datetime, timedelta, timezone
@@ -47,16 +48,16 @@ def decode_access_token(token: str) -> Dict[str, Any]:
     """
     return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
-# Seeded Demo User Credentials
+# Seeded Demo User Credentials (read from environment / .env)
 DEMO_USERS = [
     {
         "username": "admin",
-        "password": "Admin@Trade2026!",
+        "password": os.getenv("DEMO_ADMIN_PASSWORD", "Admin@Trade2026!"),
         "role": "ADMIN",
     },
     {
         "username": "trader",
-        "password": "Trader@Trade2026!",
+        "password": os.getenv("DEMO_TRADER_PASSWORD", "Trader@Trade2026!"),
         "role": "USER",
     },
 ]

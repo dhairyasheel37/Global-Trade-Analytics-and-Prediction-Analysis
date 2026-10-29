@@ -548,10 +548,10 @@ export const ScenarioSimulatorPage = () => {
       {/* 4. KPI Impact Scorecards */}
       {shock && baseline && (
         <div style={styles.kpiGrid}>
-          {/* Card 1: Projected Imports */}
+          {/* Card 1: Simulated Imports */}
           <div style={styles.kpiCard}>
             <div style={styles.kpiCardHeader}>
-              <span style={styles.kpiCardTitle}>PROJECTED IMPORTS</span>
+              <span style={styles.kpiCardTitle}>SIMULATED IMPORTS</span>
               <DollarSign size={18} color="#60a5fa" />
             </div>
             <div style={styles.kpiCardValue}>{formatCurrency(shock.simulated_imports)}</div>
@@ -787,7 +787,7 @@ export const ScenarioSimulatorPage = () => {
           <div style={styles.chartHeader}>
             <div style={styles.chartTitle}>
               <Layers size={18} color="#10b981" />
-              <span>Tariff Rate vs. Revenue Sensitivity Curve (Laffer-Style Elasticity Curve)</span>
+              <span>Tariff Rate vs. Revenue Sensitivity Curve</span>
             </div>
             <span style={styles.chartSub}>
               Evaluates customs revenue optimization against escalating import demand contraction
@@ -836,7 +836,7 @@ export const ScenarioSimulatorPage = () => {
                   yAxisId="left"
                   type="monotone"
                   dataKey="tariff_revenue"
-                  name="Projected Tariff Revenue"
+                  name="Simulated Tariff Revenue"
                   stroke="#10b981"
                   strokeWidth={3}
                   dot={{ fill: "#10b981", r: 4 }}

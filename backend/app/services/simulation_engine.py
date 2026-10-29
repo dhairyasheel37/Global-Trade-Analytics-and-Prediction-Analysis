@@ -509,18 +509,23 @@ class ScenarioSimulationEngine:
         if req.tariff_pct > 0:
             consumer_impact = (
                 f"Domestic import prices for {product_name} will experience upward pressure of approximately "
-                f"+{req.tariff_pct:.1f}%, with domestic importers absorbing estimated costs or passing them to consumers."
+                f"+{req.tariff_pct:.1f}%, assuming 100% statutory tariff pass-through to domestic market prices."
             )
+            balance_action = "improving bilateral trade balance by" if trade_balance_delta >= 0 else "shifting bilateral trade balance by"
             rev_assessment = (
                 f"Projected customs duty yield reaches ${annual_tariff_rev:,.0f} annually, "
-                f"offsetting trade deficit by ${abs(trade_balance_delta):,.0f}."
+                f"{balance_action} ${abs(trade_balance_delta):,.0f}."
             )
         elif req.tariff_pct < 0:
             consumer_impact = (
                 f"Bilateral tariff reduction of {abs(req.tariff_pct):.1f}% reduces import costs, "
-                f"stimulating a +{abs(import_delta_pct):.1f}% volume expansion."
+                f"stimulating a +{abs(import_delta_pct):.1f}% volume expansion (assuming 100% tariff pass-through)."
             )
-            rev_assessment = "Tariff cut foregoes customs revenue to prioritize trade facilitation and consumer welfare."
+            balance_action = "improving bilateral trade balance by" if trade_balance_delta >= 0 else "shifting bilateral trade balance by"
+            rev_assessment = (
+                f"Tariff cut foregoes customs revenue to prioritize trade facilitation and consumer welfare, "
+                f"{balance_action} ${abs(trade_balance_delta):,.0f}."
+            )
         else:
             consumer_impact = f"Zero tariff change applied. Demand shifts drive an overall {import_delta_pct:+.1f}% change."
             rev_assessment = "No additional customs duties generated."
@@ -534,10 +539,11 @@ class ScenarioSimulationEngine:
         else:
             diversion_assessment = "Negligible third-party diversion observed under current parameters."
 
+        demand_direction = "reduction" if import_delta_pct <= 0 else "expansion"
         key_findings = [
             f"Baseline imports of ${base_imports:,.0f} shift by {import_delta_pct:+.1f}% to ${sim_imports:,.0f}.",
             f"Net trade balance impacts {rep_country.iso_code} by {trade_balance_delta:+,.0f} USD.",
-            f"Price elasticity ({effective_elasticity:.2f}) dictates a demand reduction of {abs(import_delta_pct):.1f}%.",
+            f"Price elasticity ({effective_elasticity:.2f}) dictates a demand {demand_direction} of {abs(import_delta_pct):.1f}%.",
         ]
 
         summary = SimulationExecutiveSummary(
