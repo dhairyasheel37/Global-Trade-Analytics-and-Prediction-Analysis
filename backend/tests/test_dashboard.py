@@ -39,13 +39,21 @@ def test_dashboard_endpoints_require_auth(client):
 
 
 def test_dashboard_kpis_unfiltered(client, auth_headers):
-    """Unfiltered KPIs must match live database calculations."""
+    """Unfiltered KPIs must match live database calculations (W00 TOTAL macro)."""
+    from app.database import SessionLocal
+    from app.query_helpers import get_trade_v2_base_query
+
+    db = SessionLocal()
+    expected_w00_count = get_trade_v2_base_query(db, product="TOTAL").count()
+    db.close()
+
     res = client.get("/api/dashboard/kpis", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
     assert data["no_data"] is False
-    assert data["num_records"] == 3925
+    assert data["num_records"] == expected_w00_count
+    assert data["num_records"] >= 3925
     assert data["num_countries"] == 190
     assert data["total_trade_value"] > 400_000_000_000_000.0  # > $400 Trillion
     assert data["total_export"] > 0

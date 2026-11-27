@@ -23,6 +23,7 @@ from reportlab.platypus import (
 from reportlab.pdfgen import canvas
 
 from app.schemas import ReportResponse
+from app.utils.formatting import format_usd_compact, format_usd_verbose
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -77,32 +78,12 @@ class NumberedCanvas(canvas.Canvas):
 
 def format_currency_compact(val: Optional[float]) -> str:
     """Formats numeric values into standard executive currency strings ($T, $B, $M)."""
-    if val is None:
-        return "$0.00"
-    abs_val = abs(val)
-    sign = "-" if val < 0 else ""
-    if abs_val >= 1e12:
-        return f"{sign}${abs_val / 1e12:.2f} Trillion"
-    if abs_val >= 1e9:
-        return f"{sign}${abs_val / 1e9:.2f} Billion"
-    if abs_val >= 1e6:
-        return f"{sign}${abs_val / 1e6:.2f} Million"
-    return f"{sign}${abs_val:,.2f}"
+    return format_usd_verbose(val)
 
 
 def format_currency_table(val: Optional[float]) -> str:
-    """Formats numeric values in tables with standard 2-decimal billon/trillion units."""
-    if val is None:
-        return "$0.00"
-    abs_val = abs(val)
-    sign = "-" if val < 0 else ""
-    if abs_val >= 1e12:
-        return f"{sign}${abs_val / 1e12:.2f}T"
-    if abs_val >= 1e9:
-        return f"{sign}${abs_val / 1e9:.2f}B"
-    if abs_val >= 1e6:
-        return f"{sign}${abs_val / 1e6:.2f}M"
-    return f"{sign}${abs_val:,.0f}"
+    """Formats numeric values in tables with standard 2-decimal billion/trillion units."""
+    return format_usd_compact(val)
 
 
 def generate_pdf_report(report_data: ReportResponse) -> bytes:
@@ -607,6 +588,79 @@ def generate_pdf_report(report_data: ReportResponse) -> bytes:
             ml_story.append(proj_table)
 
         story.append(KeepTogether(ml_story))
+
+    # 7. Section 5: Supply Risk & HS-2 Commodity Breakdown (if available)
+    conc = report_data.concentration_risk
+    hs2_list = report_data.hs2_breakdown
+    if conc or hs2_list:
+        risk_story = []
+        section_num = 5 if (pred and pred.models and pred.best_model in pred.models) else 4
+        risk_story.append(Spacer(1, 10))
+        risk_story.append(Paragraph(f"{section_num}. Supply Concentration Risk & HS-2 Sector Profile", style_section_h1))
+
+        if conc:
+            risk_tier = conc.get("risk_tier", "Unavailable")
+            tcri = conc.get("tcri_score", 0.0)
+            hhi = conc.get("partner_hhi", 0.0)
+            top_p = conc.get("top_partners") or []
+            top_p_str = (
+                f"{top_p[0]['partner_name']} ({top_p[0]['share_pct']}%)"
+                if top_p and conc.get("is_bilateral_available")
+                else "Aggregate W00 only"
+            )
+            conc_rows = [
+                [
+                    Paragraph("<b>TCRI Risk Tier:</b>", style_cell_bold),
+                    Paragraph(f"{risk_tier} ({tcri}/100)", style_cell),
+                    Paragraph("<b>Export Partner HHI:</b>", style_cell_bold),
+                    Paragraph(f"{hhi:,.1f}", style_cell),
+                ],
+                [
+                    Paragraph("<b>Top Counterparty:</b>", style_cell_bold),
+                    Paragraph(top_p_str, style_cell),
+                    Paragraph("<b>Reference Year:</b>", style_cell_bold),
+                    Paragraph(str(conc.get("year", "Latest")), style_cell),
+                ],
+            ]
+            conc_tbl = Table(conc_rows, colWidths=[125, 145, 130, 140])
+            conc_tbl.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+                ('BOX', (0, 0), (-1, -1), 1, colors.HexColor("#cbd5e1")),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ('TOPPADDING', (0, 0), (-1, -1), 3),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ]))
+            risk_story.append(conc_tbl)
+            risk_story.append(Spacer(1, 6))
+
+        if hs2_list:
+            hs_rows = [[
+                Paragraph("<b>HS-2 Chapter</b>", style_cell_bold),
+                Paragraph("<b>Exports</b>", style_cell_right_bold),
+                Paragraph("<b>Imports</b>", style_cell_right_bold),
+                Paragraph("<b>Balance</b>", style_cell_right_bold),
+                Paragraph("<b>Data Provenance</b>", style_cell_bold),
+            ]]
+            for ch in hs2_list[:6]:
+                hs_rows.append([
+                    Paragraph(f"<b>HS {ch['hs2_code']}</b> — {ch['category_name']}", style_cell),
+                    Paragraph(format_currency_table(ch.get("total_exports", 0.0)), style_cell_right),
+                    Paragraph(format_currency_table(ch.get("total_imports", 0.0)), style_cell_right),
+                    Paragraph(format_currency_table(ch.get("trade_balance", 0.0)), style_cell_right),
+                    Paragraph(str(ch.get("data_provenance", "BENCHMARK")), style_cell),
+                ])
+            hs_tbl = Table(hs_rows, colWidths=[170, 85, 85, 85, 115])
+            hs_tbl.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#0f172a")),
+                ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                ('BOX', (0, 0), (-1, -1), 1, colors.HexColor("#cbd5e1")),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ('TOPPADDING', (0, 0), (-1, -1), 3),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+            ]))
+            risk_story.append(hs_tbl)
+
+        story.append(KeepTogether(risk_story))
 
     doc.build(story, canvasmaker=NumberedCanvas)
     return buffer.getvalue()

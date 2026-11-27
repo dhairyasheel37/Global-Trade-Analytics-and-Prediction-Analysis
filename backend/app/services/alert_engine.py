@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Dict, List, Any, Optional, Tuple
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func
 
 from ..models import (
@@ -13,11 +13,15 @@ from ..models import (
 from .email_service import email_service
 from ..utils.logger import logger
 
+ReporterCountry = aliased(Country, name="alert_reporter_country")
+PartnerCountry = aliased(Country, name="alert_partner_country")
+
 
 def get_country_annual_summary(db: Session, reporter_iso: str) -> Dict[int, Dict[str, float]]:
     """
     Returns annual total merchandise trade metrics (exports, imports, balance, deficit)
     for a given country ISO code across all available historical years.
+    Strictly filters Product == 'TOTAL' and Partner == 'W00' to prevent bilateral double-counting.
     """
     query = (
         db.query(
@@ -25,10 +29,12 @@ def get_country_annual_summary(db: Session, reporter_iso: str) -> Dict[int, Dict
             TradeRecordV2.flow_code,
             func.sum(TradeRecordV2.primary_value).label("total_val"),
         )
-        .join(Country, TradeRecordV2.reporter_id == Country.country_id)
+        .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+        .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
         .join(Product, TradeRecordV2.product_id == Product.product_id)
         .filter(
-            Country.iso_code == reporter_iso,
+            ReporterCountry.iso_code == reporter_iso,
+            PartnerCountry.iso_code == "W00",
             Product.product_code == "TOTAL",
         )
         .group_by(TradeRecordV2.year, TradeRecordV2.flow_code)
@@ -54,11 +60,17 @@ def get_country_annual_summary(db: Session, reporter_iso: str) -> Dict[int, Dict
 
 
 def get_all_tracked_reporters(db: Session) -> List[Tuple[str, str]]:
-    """Returns list of (iso_code, country_name) for countries with trade records."""
+    """Returns list of (iso_code, country_name) for countries with macro W00 TOTAL trade records."""
     rows = (
-        db.query(Country.iso_code, Country.country_name)
-        .join(TradeRecordV2, TradeRecordV2.reporter_id == Country.country_id)
-        .group_by(Country.iso_code, Country.country_name)
+        db.query(ReporterCountry.iso_code, ReporterCountry.country_name)
+        .join(TradeRecordV2, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+        .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
+        .join(Product, TradeRecordV2.product_id == Product.product_id)
+        .filter(
+            PartnerCountry.iso_code == "W00",
+            Product.product_code == "TOTAL",
+        )
+        .group_by(ReporterCountry.iso_code, ReporterCountry.country_name)
         .all()
     )
     return [(r[0], r[1]) for r in rows if r[0] != "W00"]

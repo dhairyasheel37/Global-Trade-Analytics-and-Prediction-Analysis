@@ -15,16 +15,21 @@ import warnings
 import numpy as np
 import pandas as pd
 from typing import List, Dict, Any, Tuple, Optional
-from sklearn.linear_model import LinearRegression
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error, r2_score
 
 from statsmodels.tsa.arima.model import ARIMA
 from statsmodels.tsa.holtwinters import ExponentialSmoothing
+from statsmodels.tools.sm_exceptions import ConvergenceWarning, EstimationWarning
 
-# Suppress convergence and estimation warnings for cleaner logs
+# Suppress non-fatal state-space optimizer warnings on short annual macroeconomic series
 warnings.filterwarnings("ignore", category=UserWarning)
 warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=ConvergenceWarning)
+warnings.filterwarnings("ignore", category=EstimationWarning)
 
 FEATURE_NAMES = ["lag_1", "lag_2", "lag_3", "rolling_mean_3", "pct_change_1", "year_trend"]
 
@@ -172,78 +177,87 @@ def recursive_forecast(
 
 
 def train_arima_model(
-    raw_years: List[int],
-    raw_values: List[float],
+    aligned_years: List[int],
+    aligned_values: List[float],
+    full_history_values: List[float],
+    full_history_years: List[int],
     test_size: int,
     forecast_horizon: int,
 ) -> Dict[str, Any]:
     """
-    Fits ARIMA model with automated (p, d, q) grid search minimizing AIC,
-    generates backtest predictions and future analytical forecast bounds.
+    Fits ARIMA model on the exact same chronological train/test split as Ridge/Random Forest
+    with uniform holdout metrics/AIC/BIC, then refits on full available history for projection.
     """
-    n_total = len(raw_values)
-    train_vals = np.array(raw_values[:-test_size], dtype=float)
-    test_vals = np.array(raw_values[-test_size:], dtype=float)
-    test_years = raw_years[-test_size:]
+    n_total = len(aligned_values)
+    train_vals = np.array(aligned_values[:-test_size], dtype=float)
+    test_vals = np.array(aligned_values[-test_size:], dtype=float)
+    test_years = aligned_years[-test_size:]
 
-    # Grid search candidate orders
+    # Grid search candidate orders with safe fallback on short annual series
     candidate_orders = [(1, 1, 0), (0, 1, 1), (1, 1, 1), (2, 1, 0), (0, 1, 0)]
     best_aic = float("inf")
-    best_order = (1, 1, 0)
+    best_order = (0, 1, 0)
     best_train_res = None
 
-    for order in candidate_orders:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for order in candidate_orders:
+            try:
+                m = ARIMA(
+                    train_vals,
+                    order=order,
+                    enforce_stationarity=False,
+                    enforce_invertibility=False,
+                )
+                res = m.fit()
+                if not np.isnan(res.aic) and res.aic < best_aic:
+                    best_aic = res.aic
+                    best_order = order
+                    best_train_res = res
+            except Exception:
+                continue
+
+        if best_train_res is None:
+            best_order = (0, 1, 0)
+            best_train_res = ARIMA(train_vals, order=best_order).fit()
+
+        # Backtest predictions on test set
+        arima_test_preds_raw = best_train_res.forecast(steps=test_size)
+        arima_test_preds = np.array([max(0.0, float(v)) for v in arima_test_preds_raw])
+
+        # Compute uniform test-split evaluation metrics (comparable across all 4 models)
+        metrics = compute_metrics(
+            y_true=test_vals,
+            y_pred=arima_test_preds,
+            n_params=sum(best_order) + 1,
+            total_observations=n_total,
+        )
+
+        # Backtest series for charting
+        backtest_series = [
+            {"year": int(y), "actual": round(float(act), 2), "predicted": round(float(p), 2)}
+            for y, act, p in zip(test_years, test_vals, arima_test_preds)
+        ]
+
+        # Refit on 100% of historical observations for forward projection
+        full_vals = np.array(full_history_values, dtype=float)
         try:
-            m = ARIMA(train_vals, order=order)
-            res = m.fit()
-            if not np.isnan(res.aic) and res.aic < best_aic:
-                best_aic = res.aic
-                best_order = order
-                best_train_res = res
+            res_full = ARIMA(
+                full_vals,
+                order=best_order,
+                enforce_stationarity=False,
+                enforce_invertibility=False,
+            ).fit()
         except Exception:
-            continue
+            res_full = ARIMA(full_vals, order=(0, 1, 0)).fit()
 
-    if best_train_res is None:
-        # Fallback to order (0, 1, 0) random walk with drift
-        best_order = (0, 1, 0)
-        m = ARIMA(train_vals, order=best_order)
-        best_train_res = m.fit()
-
-    # Backtest predictions on test set
-    arima_test_preds_raw = best_train_res.forecast(steps=test_size)
-    arima_test_preds = np.array([max(0.0, float(v)) for v in arima_test_preds_raw])
-
-    # Compute test metrics
-    metrics = compute_metrics(
-        y_true=test_vals,
-        y_pred=arima_test_preds,
-        n_params=sum(best_order) + 1,
-        total_observations=n_total,
-    )
-    # Prefer statsmodels official analytical AIC/BIC if available
-    if not np.isnan(best_train_res.aic) and not np.isinf(best_train_res.aic):
-        metrics["aic"] = round(float(best_train_res.aic), 2)
-    if not np.isnan(best_train_res.bic) and not np.isinf(best_train_res.bic):
-        metrics["bic"] = round(float(best_train_res.bic), 2)
-
-    # Backtest series for charting
-    backtest_series = [
-        {"year": int(y), "actual": round(float(act), 2), "predicted": round(float(p), 2)}
-        for y, act, p in zip(test_years, test_vals, arima_test_preds)
-    ]
-
-    # Refit on 100% of observations for forward projection
-    full_vals = np.array(raw_values, dtype=float)
-    m_full = ARIMA(full_vals, order=best_order)
-    res_full = m_full.fit()
-
-    forecast_obj = res_full.get_forecast(steps=forecast_horizon)
-    pred_means = forecast_obj.predicted_mean
-    conf_int = forecast_obj.conf_int(alpha=0.05)
+        forecast_obj = res_full.get_forecast(steps=forecast_horizon)
+        pred_means = forecast_obj.predicted_mean
+        conf_int = forecast_obj.conf_int(alpha=0.05)
 
     forecast_series = []
     last_val = full_vals[-1]
-    last_year = raw_years[-1]
+    last_year = full_history_years[-1]
 
     for h in range(forecast_horizon):
         target_year = last_year + h + 1
@@ -280,79 +294,79 @@ def train_arima_model(
 
 
 def train_exponential_smoothing_model(
-    raw_years: List[int],
-    raw_values: List[float],
+    aligned_years: List[int],
+    aligned_values: List[float],
+    full_history_values: List[float],
+    full_history_years: List[int],
     test_size: int,
     forecast_horizon: int,
 ) -> Dict[str, Any]:
     """
-    Fits Holt-Winters Exponential Smoothing (ETS) with damped additive trend,
-    generates backtest predictions and future confidence intervals.
+    Fits Holt-Winters ETS on the exact same chronological train/test split as Ridge/Random Forest
+    with uniform holdout metrics/AIC/BIC, then refits on full available history for projection.
     """
-    n_total = len(raw_values)
-    train_vals = np.array(raw_values[:-test_size], dtype=float)
-    test_vals = np.array(raw_values[-test_size:], dtype=float)
-    test_years = raw_years[-test_size:]
+    n_total = len(aligned_values)
+    train_vals = np.array(aligned_values[:-test_size], dtype=float)
+    test_vals = np.array(aligned_values[-test_size:], dtype=float)
+    test_years = aligned_years[-test_size:]
 
-    # Fit damped additive Holt-Winters model
-    try:
-        ets_train = ExponentialSmoothing(
-            train_vals,
-            trend="add",
-            damped_trend=True,
-            initialization_method="estimated",
-        ).fit()
-    except Exception:
-        ets_train = ExponentialSmoothing(
-            train_vals,
-            trend="add",
-            damped_trend=False,
-            initialization_method="estimated",
-        ).fit()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            ets_train = ExponentialSmoothing(
+                train_vals,
+                trend="add",
+                damped_trend=True,
+                initialization_method="estimated",
+            ).fit()
+        except Exception:
+            ets_train = ExponentialSmoothing(
+                train_vals,
+                trend="add",
+                damped_trend=False,
+                initialization_method="estimated",
+            ).fit()
 
-    ets_test_preds_raw = ets_train.forecast(steps=test_size)
-    ets_test_preds = np.array([max(0.0, float(v)) for v in ets_test_preds_raw])
+        ets_test_preds_raw = ets_train.forecast(steps=test_size)
+        ets_test_preds = np.array([max(0.0, float(v)) for v in ets_test_preds_raw])
 
-    metrics = compute_metrics(
-        y_true=test_vals,
-        y_pred=ets_test_preds,
-        n_params=3,
-        total_observations=n_total,
-    )
-    if hasattr(ets_train, "aic") and not np.isnan(ets_train.aic) and not np.isinf(ets_train.aic):
-        metrics["aic"] = round(float(ets_train.aic), 2)
-    if hasattr(ets_train, "bic") and not np.isnan(ets_train.bic) and not np.isinf(ets_train.bic):
-        metrics["bic"] = round(float(ets_train.bic), 2)
+        metrics = compute_metrics(
+            y_true=test_vals,
+            y_pred=ets_test_preds,
+            n_params=3,
+            total_observations=n_total,
+        )
 
-    backtest_series = [
-        {"year": int(y), "actual": round(float(act), 2), "predicted": round(float(p), 2)}
-        for y, act, p in zip(test_years, test_vals, ets_test_preds)
-    ]
+        backtest_series = [
+            {"year": int(y), "actual": round(float(act), 2), "predicted": round(float(p), 2)}
+            for y, act, p in zip(test_years, test_vals, ets_test_preds)
+        ]
 
-    # Refit on 100% of observations
-    full_vals = np.array(raw_values, dtype=float)
-    try:
-        ets_full = ExponentialSmoothing(
-            full_vals,
-            trend="add",
-            damped_trend=True,
-            initialization_method="estimated",
-        ).fit()
-    except Exception:
-        ets_full = ExponentialSmoothing(
-            full_vals,
-            trend="add",
-            damped_trend=False,
-            initialization_method="estimated",
-        ).fit()
+        # Refit on 100% of historical observations
+        full_vals = np.array(full_history_values, dtype=float)
+        try:
+            ets_full = ExponentialSmoothing(
+                full_vals,
+                trend="add",
+                damped_trend=True,
+                initialization_method="estimated",
+            ).fit()
+        except Exception:
+            ets_full = ExponentialSmoothing(
+                full_vals,
+                trend="add",
+                damped_trend=False,
+                initialization_method="estimated",
+            ).fit()
 
-    full_preds = ets_full.forecast(steps=forecast_horizon)
-    residuals = full_vals - ets_full.fittedvalues
-    res_std = float(np.std(residuals, ddof=1)) if len(residuals) > 1 else float(metrics["rmse"])
+        full_preds = ets_full.forecast(steps=forecast_horizon)
+        residuals = full_vals - ets_full.fittedvalues
+        res_std = float(np.std(residuals, ddof=1)) if len(residuals) > 1 else float(metrics["rmse"])
+        res_std = max(res_std, float(metrics["rmse"]))
 
     forecast_series = []
     last_val = full_vals[-1]
-    last_year = raw_years[-1]
+    last_year = full_history_years[-1]
 
     for h in range(forecast_horizon):
         target_year = last_year + h + 1
@@ -436,18 +450,26 @@ def train_and_forecast_pipeline(
     baseline_test_preds = np.full_like(y_test, y_train_mean)
     baseline_mae = float(mean_absolute_error(y_test, baseline_test_preds))
 
-    # --- 1. Linear Regression Model ---
-    lr_eval = LinearRegression()
+    # --- 1. Regularized Ridge Linear Regression Model (solves 6-feature small-sample collinearity) ---
+    lr_eval = Pipeline([
+        ("scaler", StandardScaler()),
+        ("ridge", Ridge(alpha=5.0, random_state=42)),
+    ])
     lr_eval.fit(X_train, y_train)
     lr_test_preds = lr_eval.predict(X_test)
     lr_metrics = compute_metrics(y_test, lr_test_preds, n_params=len(FEATURE_NAMES) + 1, total_observations=len(df))
 
     X_full = df[FEATURE_NAMES]
     y_full = df["target"].values
-    lr_full = LinearRegression()
+    lr_full = Pipeline([
+        ("scaler", StandardScaler()),
+        ("ridge", Ridge(alpha=5.0, random_state=42)),
+    ])
     lr_full.fit(X_full, y_full)
     lr_full_preds = lr_full.predict(X_full)
-    lr_res_std = float(np.std(y_full - lr_full_preds, ddof=1)) if len(y_full) > 1 else float(lr_metrics["rmse"])
+    lr_in_sample_std = float(np.std(y_full - lr_full_preds, ddof=1)) if len(y_full) > 1 else float(lr_metrics["rmse"])
+    # Use honest out-of-sample holdout error floor so CIs reflect generalization error
+    lr_res_std = max(lr_in_sample_std, float(lr_metrics["rmse"]))
 
     lr_forecast = recursive_forecast(
         lr_full, FEATURE_NAMES, raw_history_years, raw_history_values, min_year, forecast_horizon, lr_res_std
@@ -456,9 +478,10 @@ def train_and_forecast_pipeline(
         {"year": int(y), "actual": round(float(act), 2), "predicted": round(float(p), 2)}
         for y, act, p in zip(test_df["year"], y_test, lr_test_preds)
     ]
+    ridge_step = lr_full.named_steps["ridge"]
     lr_coefs = [
         {"feature_name": col, "importance_score": round(float(c), 4)}
-        for col, c in zip(FEATURE_NAMES, lr_full.coef_)
+        for col, c in zip(FEATURE_NAMES, ridge_step.coef_)
     ]
 
     # --- 2. Random Forest Regressor Model ---
@@ -470,7 +493,9 @@ def train_and_forecast_pipeline(
     rf_full = RandomForestRegressor(n_estimators=50, max_depth=3, random_state=42)
     rf_full.fit(X_full, y_full)
     rf_full_preds = rf_full.predict(X_full)
-    rf_res_std = float(np.std(y_full - rf_full_preds, ddof=1)) if len(y_full) > 1 else float(rf_metrics["rmse"])
+    rf_in_sample_std = float(np.std(y_full - rf_full_preds, ddof=1)) if len(y_full) > 1 else float(rf_metrics["rmse"])
+    # Prevent artificially collapsed tree confidence bands by incorporating out-of-sample holdout RMSE
+    rf_res_std = max(rf_in_sample_std, float(rf_metrics["rmse"]))
 
     rf_forecast = recursive_forecast(
         rf_full, FEATURE_NAMES, raw_history_years, raw_history_values, min_year, forecast_horizon, rf_res_std
@@ -484,18 +509,25 @@ def train_and_forecast_pipeline(
         for col, imp in zip(FEATURE_NAMES, rf_full.feature_importances_)
     ]
 
-    # --- 3. ARIMA Model ---
+    aligned_years = [int(y) for y in df["year"].tolist()]
+    aligned_values = [float(v) for v in df["target"].tolist()]
+
+    # --- 3. ARIMA Model (aligned holdout split) ---
     arima_result = train_arima_model(
-        raw_years=raw_history_years,
-        raw_values=raw_history_values,
+        aligned_years=aligned_years,
+        aligned_values=aligned_values,
+        full_history_values=raw_history_values,
+        full_history_years=raw_history_years,
         test_size=test_size,
         forecast_horizon=forecast_horizon,
     )
 
-    # --- 4. Holt-Winters ETS Model ---
+    # --- 4. Holt-Winters ETS Model (aligned holdout split) ---
     ets_result = train_exponential_smoothing_model(
-        raw_years=raw_history_years,
-        raw_values=raw_history_values,
+        aligned_years=aligned_years,
+        aligned_values=aligned_values,
+        full_history_values=raw_history_values,
+        full_history_years=raw_history_years,
         test_size=test_size,
         forecast_horizon=forecast_horizon,
     )
@@ -504,9 +536,9 @@ def train_and_forecast_pipeline(
     models_dict = {
         "linear_regression": {
             "model_name": "linear_regression",
-            "display_name": "Linear Regression (Trend Baseline)",
+            "display_name": "Ridge Regression (L2 Trend Baseline)",
             "model_family": "MACHINE_LEARNING",
-            "model_order": "OLS + 6 Multi-Lags",
+            "model_order": "Ridge L2 (a=5.0) + 6 Multi-Lags",
             "metrics": lr_metrics,
             "backtest_series": lr_backtest,
             "forecast_series": lr_forecast,
@@ -532,10 +564,11 @@ def train_and_forecast_pipeline(
     model_maes = {k: v["metrics"]["mae"] for k, v in models_dict.items()}
     best_model = min(model_maes, key=model_maes.get)
     models_dict[best_model]["is_best"] = True
-    best_r2 = models_dict[best_model]["metrics"]["r2"]
+    best_mae = models_dict[best_model]["metrics"]["mae"]
 
+    # True benchmark check: warn only when the winning model fails to beat the historical training-mean baseline MAE
     low_confidence_warning = None
-    if best_r2 < 0:
+    if best_mae >= baseline_mae:
         low_confidence_warning = "Low-confidence model performance: the selected model performed worse than a simple historical-mean baseline on the test data."
 
     historical_series = [

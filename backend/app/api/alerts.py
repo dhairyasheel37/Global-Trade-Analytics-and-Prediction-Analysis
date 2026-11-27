@@ -28,7 +28,7 @@ from ..schemas import (
     SmtpConfigUpdate,
 )
 from ..config import update_smtp_config
-from ..dependencies import get_current_user
+from ..dependencies import get_current_user, require_admin
 from ..services.email_service import email_service
 from ..services.alert_engine import evaluate_all_rules
 from ..services.briefing_scheduler import execute_briefing_dispatch, compute_next_run
@@ -76,9 +76,9 @@ def list_briefing_schedules(
 def create_briefing_schedule(
     payload: BriefingScheduleCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Creates a new automated executive PDF briefing subscription."""
+    """Creates a new automated executive PDF briefing subscription (Admin only)."""
     now = datetime.now(timezone.utc)
     schedule = BriefingSchedule(
         name=payload.name,
@@ -96,7 +96,7 @@ def create_briefing_schedule(
     db.commit()
     db.refresh(schedule)
 
-    logger.info(f"User '{current_user.username}' created briefing schedule #{schedule.id}: '{schedule.name}'")
+    logger.info(f"Admin '{current_admin.username}' created briefing schedule #{schedule.id}: '{schedule.name}'")
     return BriefingScheduleResponse(**schedule.to_dict())
 
 
@@ -105,9 +105,9 @@ def update_briefing_schedule(
     schedule_id: int,
     payload: BriefingScheduleUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Updates an existing briefing schedule or toggles active status."""
+    """Updates an existing briefing schedule or toggles active status (Admin only)."""
     schedule = db.query(BriefingSchedule).filter(BriefingSchedule.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Briefing schedule not found.")
@@ -139,9 +139,9 @@ def update_briefing_schedule(
 def delete_briefing_schedule(
     schedule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Deletes a briefing schedule."""
+    """Deletes a briefing schedule (Admin only)."""
     schedule = db.query(BriefingSchedule).filter(BriefingSchedule.id == schedule_id).first()
     if not schedule:
         raise HTTPException(status_code=404, detail="Briefing schedule not found.")
@@ -155,9 +155,9 @@ def delete_briefing_schedule(
 def trigger_briefing_schedule(
     schedule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Triggers an immediate on-demand execution and dispatch of the specified briefing."""
+    """Triggers an immediate on-demand execution and dispatch of the specified briefing (Admin only)."""
     try:
         result = execute_briefing_dispatch(db, schedule_id)
         return {
@@ -185,9 +185,9 @@ def list_alert_rules(
 def create_alert_rule(
     payload: AlertRuleCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Creates a new alert threshold rule (e.g. Deficit Expansion > 20% YoY)."""
+    """Creates a new alert threshold rule (Admin only)."""
     rule = AlertRule(
         title=payload.title,
         rule_type=payload.rule_type,
@@ -203,7 +203,7 @@ def create_alert_rule(
     db.commit()
     db.refresh(rule)
 
-    logger.info(f"User '{current_user.username}' created alert rule #{rule.id}: '{rule.title}'")
+    logger.info(f"Admin '{current_admin.username}' created alert rule #{rule.id}: '{rule.title}'")
     return AlertRuleResponse(**rule.to_dict())
 
 
@@ -212,9 +212,9 @@ def update_alert_rule(
     rule_id: int,
     payload: AlertRuleUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Updates an alert rule or toggles its active state."""
+    """Updates an alert rule or toggles its active state (Admin only)."""
     rule = db.query(AlertRule).filter(AlertRule.id == rule_id).first()
     if not rule:
         raise HTTPException(status_code=404, detail="Alert rule not found.")
@@ -245,9 +245,9 @@ def update_alert_rule(
 def delete_alert_rule(
     rule_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Deletes an alert rule."""
+    """Deletes an alert rule (Admin only)."""
     rule = db.query(AlertRule).filter(AlertRule.id == rule_id).first()
     if not rule:
         raise HTTPException(status_code=404, detail="Alert rule not found.")
@@ -392,9 +392,9 @@ def get_smtp_status(current_user: User = Depends(get_current_user)):
 @router.post("/smtp-config")
 def set_smtp_configuration(
     payload: SmtpConfigUpdate,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
-    """Updates and persists SMTP credentials in environment and .env."""
+    """Updates and persists SMTP credentials in environment and .env (Admin only)."""
     if "@" in payload.host.strip():
         raise HTTPException(
             status_code=400,
@@ -416,6 +416,7 @@ def set_smtp_configuration(
         from_email=payload.from_email.strip(),
         use_tls=payload.use_tls,
     )
+    logger.info(f"Admin '{current_admin.username}' updated SMTP configuration (host='{payload.host.strip()}').")
     # Test connection right after saving
     test_res = email_service.test_smtp_connection()
     return {
@@ -434,10 +435,10 @@ def set_smtp_configuration(
 @router.post("/smtp-config/test")
 def test_smtp_server(
     payload: Optional[SmtpConfigUpdate] = None,
-    current_user: User = Depends(get_current_user),
+    current_admin: User = Depends(require_admin),
 ):
     """
-    Tests SMTP connection credentials without dispatching an email.
+    Tests SMTP connection credentials without dispatching an email (Admin only).
     If payload is provided, tests the form credentials directly; otherwise tests the saved environment setup.
     """
     if payload and payload.host:

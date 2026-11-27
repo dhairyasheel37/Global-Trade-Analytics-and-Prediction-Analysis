@@ -1,363 +1,386 @@
-from typing import Optional, List
+"""
+HS-2 Product Analysis API Router.
+Provides dedicated endpoints for the 12 selected UN Comtrade HS-2 product chapters:
+10 (Cereals), 27 (Mineral fuels), 29 (Organic chemicals), 30 (Pharmaceuticals),
+39 (Plastics), 61 (Knitted apparel), 62 (Woven apparel), 71 (Precious stones/metals),
+72 (Iron & steel), 84 (Machinery), 85 (Electronics), 87 (Vehicles).
+
+Strict Isolation Rules:
+- Enforces selected HS-2 chapter code.
+- Rejects macro 'TOTAL' aggregate requests with HTTP 400.
+- Completely isolated from Pipeline A macro trade records (trade_records_v2).
+"""
+from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import func, case, and_, or_
 
 from app.database import get_db
-from app.models import TradeRecordV2, Country, Product, User
-from app.dependencies import get_current_user
-from app.query_helpers import (
-    get_trade_v2_base_query,
-    ReporterCountry,
-    PartnerCountry,
-    ProductEntity,
+from app.models import User
+from app.schemas import ProductProfileResponse
+from app.dependencies import get_current_user, require_admin
+from app.services.product_service import (
+    validate_hs2_category,
+    get_categories_list,
+    get_summary_kpis,
+    get_trend_series,
+    get_top_countries_ranking,
+    get_bilateral_partners,
+    get_concentration_metrics,
+    get_growth_analytics,
+    get_paginated_records,
 )
-from app.schemas import (
-    ProductListItem,
-    ProductProfileResponse,
-    ProductYearlyTrend,
-    ProductTopCountryItem,
-)
+from app.services.product_sync_service import product_sync_service
 
-router = APIRouter(prefix="/product-analysis", tags=["Product Analysis"])
+router = APIRouter(prefix="/product-analysis", tags=["HS-2 Product Analysis"])
 
 
-@router.get("/list", response_model=List[ProductListItem])
-def get_products_list(
+@router.get("/categories")
+def get_product_categories(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns actual distinct commodities present in the database.
+    Returns the official reference list of the 12 supported UN Comtrade HS-2 product chapters.
     """
-    rows = (
-        db.query(
-            Product.product_code.label("cmd_code"),
-            Product.product_name.label("cmd_desc"),
-            func.count(TradeRecordV2.id).label("total_records"),
-        )
-        .join(TradeRecordV2, TradeRecordV2.product_id == Product.product_id)
-        .group_by(Product.product_code, Product.product_name)
-        .order_by(func.count(TradeRecordV2.id).desc())
-        .all()
-    )
+    return get_categories_list(db)
 
+
+@router.get("/list")
+def get_products_list_compat(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    List endpoint returning the 12 supported HS-2 product chapters.
+    """
+    cats = get_categories_list(db)
     return [
-        ProductListItem(
-            cmd_code=r.cmd_code,
-            cmd_desc=r.cmd_desc,
-            total_records=r.total_records,
-        )
-        for r in rows
+        {
+            "cmd_code": c["hs2_code"],
+            "cmd_desc": f"{c['category_name']} (HS {c['hs2_code']})",
+            "total_records": c["total_records"],
+        }
+        for c in cats
     ]
+
+
+@router.get("/summary")
+def get_product_summary(
+    product: str = Query(..., description="HS-2 commodity code (e.g. '84', '85', '30')"),
+    reporter: Optional[str] = Query(None, description="Reporter ISO (e.g. 'USA', 'CHN') or 'ALL'"),
+    partner: Optional[str] = Query(None, description="Partner ISO or 'ALL'"),
+    start_year: Optional[int] = Query(None, description="Start year filter"),
+    end_year: Optional[int] = Query(None, description="End year filter"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns global or country-level summary KPIs for the selected HS-2 chapter:
+    total exports, total imports, trade balance, YoY growth, and national trade share.
+    Strictly rejects code 'TOTAL'.
+    """
+    try:
+        return get_summary_kpis(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            partner=partner,
+            start_year=start_year,
+            end_year=end_year,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
 @router.get("/profile", response_model=ProductProfileResponse)
 def get_product_profile(
-    product: Optional[str] = Query(None, description="Commodity code (e.g. 'TOTAL' or '30')"),
+    product: Optional[str] = Query(None, description="HS-2 commodity code (strictly rejects 'TOTAL')"),
+    reporter: Optional[str] = Query(None, description="Reporter ISO"),
+    partner: Optional[str] = Query(None, description="Partner ISO"),
     start_year: Optional[int] = Query(None, description="Start year filter"),
     end_year: Optional[int] = Query(None, description="End year filter"),
-    partner: Optional[str] = Query(None, description="Partner ISO"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Computes global trade profile, export/import totals, and growth rates for a commodity.
+    HS-2 product profile endpoint strictly isolated to Pipeline B (`product_trade_records`).
+    Rejects macro 'TOTAL' with HTTP 400 (use Macro Trade Analysis or Reports for 'TOTAL').
     """
     if not product or not product.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Query parameter 'product' is required and cannot be empty.",
-        )
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Query parameter 'product' is required.")
 
-    prod_clean = product.strip()
-    base_query = get_trade_v2_base_query(
-        db,
-        product=prod_clean,
-        partner=partner,
-        start_year=start_year,
-        end_year=end_year,
-    )
-
-    record_count = base_query.count()
-
-    if record_count == 0:
-        p_obj = (
-            db.query(Product)
-            .filter(or_(Product.product_code == prod_clean, Product.product_name == prod_clean))
-            .first()
-        )
-        code = p_obj.product_code if p_obj else prod_clean
-        desc = p_obj.product_name if p_obj else prod_clean
-        return ProductProfileResponse(
-            cmd_code=code,
-            cmd_desc=desc,
-            total_exports=0.0,
-            total_imports=0.0,
-            total_trade_value=0.0,
-            trade_balance=0.0,
-            trade_balance_status="Balanced Trade",
-            export_growth=None,
-            import_growth=None,
-            growth_note="No records found for the selected year range.",
+    try:
+        kpis = get_summary_kpis(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            partner=partner,
             start_year=start_year,
             end_year=end_year,
-            no_data=True,
         )
-
-    first_record = (
-        base_query.with_entities(ProductEntity.product_code, ProductEntity.product_name).first()
-    )
-    cmd_code = first_record[0]
-    cmd_desc = first_record[1]
-
-    export_val_expr = func.coalesce(
-        func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)),
-        0.0,
-    )
-    import_val_expr = func.coalesce(
-        func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)),
-        0.0,
-    )
-    total_val_expr = func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0)
-
-    agg = base_query.with_entities(export_val_expr, import_val_expr, total_val_expr).first()
-    total_exports = float(agg[0] or 0.0)
-    total_imports = float(agg[1] or 0.0)
-    total_trade = float(agg[2] or 0.0)
-    trade_balance = total_exports - total_imports
-
-    if trade_balance > 0:
-        balance_status = "Trade Surplus"
-    elif trade_balance < 0:
-        balance_status = "Trade Deficit"
-    else:
-        balance_status = "Balanced Trade"
-
-    # Year-wise totals for growth calculation
-    yearly_rows = (
-        base_query.with_entities(
-            TradeRecordV2.year,
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("exp"),
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("imp"),
+        return ProductProfileResponse(
+            cmd_code=kpis["commodity_code"],
+            cmd_desc=kpis["commodity_desc"],
+            total_exports=kpis["total_exports"],
+            total_imports=kpis["total_imports"],
+            total_trade_value=kpis["total_trade"],
+            trade_balance=kpis["trade_balance"],
+            trade_balance_status=kpis["trade_balance_status"],
+            export_growth=kpis["export_growth"],
+            import_growth=kpis["import_growth"],
+            growth_note=None,
+            start_year=kpis["start_year"],
+            end_year=kpis["end_year"],
+            no_data=kpis["no_data"],
         )
-        .group_by(TradeRecordV2.year)
-        .order_by(TradeRecordV2.year.asc())
-        .all()
-    )
-
-    export_growth: Optional[float] = None
-    import_growth: Optional[float] = None
-    growth_note: Optional[str] = None
-
-    if len(yearly_rows) < 2:
-        growth_note = "Growth rate requires at least 2 distinct years of data."
-    else:
-        first_yr_data = yearly_rows[0]
-        last_yr_data = yearly_rows[-1]
-        first_year = first_yr_data[0]
-        last_year = last_yr_data[0]
-        first_exp = float(first_yr_data[1] or 0.0)
-        last_exp = float(last_yr_data[1] or 0.0)
-        first_imp = float(first_yr_data[2] or 0.0)
-        last_imp = float(last_yr_data[2] or 0.0)
-
-        if first_exp > 0:
-            export_growth = round(((last_exp - first_exp) / first_exp) * 100.0, 2)
-        if first_imp > 0:
-            import_growth = round(((last_imp - first_imp) / first_imp) * 100.0, 2)
-
-        notes = []
-        if export_growth is not None or import_growth is not None:
-            notes.append(f"Growth calculated from {first_year} to {last_year}.")
-        if first_exp == 0:
-            notes.append(f"Export base year ({first_year}) value is $0 (N/A).")
-        if first_imp == 0:
-            notes.append(f"Import base year ({first_year}) value is $0 (N/A).")
-        growth_note = " ".join(notes)
-
-    return ProductProfileResponse(
-        cmd_code=cmd_code,
-        cmd_desc=cmd_desc,
-        total_exports=total_exports,
-        total_imports=total_imports,
-        total_trade_value=total_trade,
-        trade_balance=trade_balance,
-        trade_balance_status=balance_status,
-        export_growth=export_growth,
-        import_growth=import_growth,
-        growth_note=growth_note,
-        start_year=start_year,
-        end_year=end_year,
-        no_data=False,
-    )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-@router.get("/trend", response_model=List[ProductYearlyTrend])
+@router.get("/trend")
 def get_product_trend(
-    product: Optional[str] = Query(None, description="Commodity code"),
-    start_year: Optional[int] = Query(None),
-    end_year: Optional[int] = Query(None),
-    partner: Optional[str] = Query(None),
+    product: str = Query(..., description="HS-2 commodity code"),
+    reporter: Optional[str] = Query(None, description="Reporter ISO or 'ALL'"),
+    partner: Optional[str] = Query(None, description="Partner ISO or 'ALL'"),
+    start_year: Optional[int] = Query(None, description="Start year filter"),
+    end_year: Optional[int] = Query(None, description="End year filter"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns year-wise export and import volume trend for the selected commodity.
+    Returns annual historical trend series (exports, imports, balance) for the selected HS-2 chapter.
     """
-    if not product or not product.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Query parameter 'product' is required.",
+    try:
+        return get_trend_series(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            partner=partner,
+            start_year=start_year,
+            end_year=end_year,
         )
-
-    base_query = get_trade_v2_base_query(
-        db,
-        product=product.strip(),
-        partner=partner,
-        start_year=start_year,
-        end_year=end_year,
-    )
-
-    rows = (
-        base_query.with_entities(
-            TradeRecordV2.year.label("year"),
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("export_val"),
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("import_val"),
-            func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("total_val"),
-        )
-        .group_by(TradeRecordV2.year)
-        .order_by(TradeRecordV2.year.asc())
-        .all()
-    )
-
-    results = []
-    for r in rows:
-        exp = float(r.export_val or 0.0)
-        imp = float(r.import_val or 0.0)
-        tot = float(r.total_val or 0.0)
-        bal = exp - imp
-        results.append(
-            ProductYearlyTrend(
-                year=r.year,
-                export_value=exp,
-                import_value=imp,
-                total_value=tot,
-                trade_balance=bal,
-            )
-        )
-    return results
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-@router.get("/top-exporters", response_model=List[ProductTopCountryItem])
+@router.get("/top-exporters")
 def get_product_top_exporters(
-    product: Optional[str] = Query(None, description="Commodity code"),
-    start_year: Optional[int] = Query(None),
-    end_year: Optional[int] = Query(None),
-    partner: Optional[str] = Query(None),
-    limit: int = Query(10, ge=1, le=50),
+    product: str = Query(..., description="HS-2 commodity code"),
+    year: Optional[int] = Query(None, description="Reference year"),
+    limit: Optional[int] = Query(10, ge=1, le=50, description="Max ranked items"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns top exporting nations for this commodity.
+    Returns top exporting countries for the selected HS-2 chapter with global category share.
     """
-    if not product or not product.strip():
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Query parameter 'product' is required.",
-        )
-
-    base_query = get_trade_v2_base_query(
-        db,
-        product=product.strip(),
-        partner=partner,
-        flow="X",
-        start_year=start_year,
-        end_year=end_year,
-    )
-
-    total_export_sum = base_query.with_entities(func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0)).scalar() or 0.0
-
-    rows = (
-        base_query.with_entities(
-            ReporterCountry.iso_code.label("reporter_iso"),
-            ReporterCountry.country_name.label("reporter_desc"),
-            func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("trade_value"),
-        )
-        .group_by(ReporterCountry.iso_code, ReporterCountry.country_name)
-        .order_by(func.sum(TradeRecordV2.primary_value).desc())
-        .limit(limit)
-        .all()
-    )
-
-    results = []
-    for r in rows:
-        val = float(r.trade_value or 0.0)
-        pct = (val / total_export_sum * 100.0) if total_export_sum > 0 else 0.0
-        results.append(
-            ProductTopCountryItem(
-                reporter_iso=r.reporter_iso,
-                reporter_desc=r.reporter_desc,
-                trade_value=val,
-                share_percentage=round(pct, 2),
-            )
-        )
-    return results
+    try:
+        return get_top_countries_ranking(db, commodity_code=product, flow_code="X", year=year, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
 
 
-@router.get("/top-importers", response_model=List[ProductTopCountryItem])
+@router.get("/top-importers")
 def get_product_top_importers(
-    product: Optional[str] = Query(None, description="Commodity code"),
-    start_year: Optional[int] = Query(None),
-    end_year: Optional[int] = Query(None),
-    partner: Optional[str] = Query(None),
-    limit: int = Query(10, ge=1, le=50),
+    product: str = Query(..., description="HS-2 commodity code"),
+    year: Optional[int] = Query(None, description="Reference year"),
+    limit: Optional[int] = Query(10, ge=1, le=50, description="Max ranked items"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns top importing nations for this commodity.
+    Returns top importing countries for the selected HS-2 chapter with global category share.
     """
-    if not product or not product.strip():
+    try:
+        return get_top_countries_ranking(db, commodity_code=product, flow_code="M", year=year, limit=limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/partners")
+def get_product_bilateral_partners(
+    product: str = Query(..., description="HS-2 commodity code"),
+    reporter: str = Query(..., description="Reporter country ISO code"),
+    flow: Optional[str] = Query("X", description="Trade flow: 'X' for exports, 'M' for imports"),
+    year: Optional[int] = Query(None, description="Reference year"),
+    limit: Optional[int] = Query(10, ge=1, le=50, description="Max partner items"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns bilateral trading destinations or origins for a given country and HS-2 chapter.
+    Excludes World aggregate records ('W00') to isolate genuine bilateral trade.
+    """
+    try:
+        return get_bilateral_partners(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            flow_code=flow,
+            year=year,
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/country-comparison")
+def get_product_country_comparison(
+    product: str = Query(..., description="HS-2 commodity code"),
+    countries: str = Query(..., description="Comma-separated country ISO codes (e.g. 'USA,CHN,DEU')"),
+    start_year: Optional[int] = Query(None, description="Start year"),
+    end_year: Optional[int] = Query(None, description="End year"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Compares trade metrics across multiple countries for the selected HS-2 product chapter.
+    """
+    try:
+        code = validate_hs2_category(product)
+        country_list = [c.strip().upper() for c in countries.split(",") if c.strip()]
+        results = []
+        for iso in country_list:
+            summary = get_summary_kpis(
+                db,
+                commodity_code=code,
+                reporter=iso,
+                partner="W00",
+                start_year=start_year,
+                end_year=end_year,
+            )
+            results.append({
+                "country_iso": iso,
+                "commodity_code": code,
+                "total_exports": summary["total_exports"],
+                "total_imports": summary["total_imports"],
+                "total_trade": summary["total_trade"],
+                "trade_balance": summary["trade_balance"],
+                "export_growth": summary["export_growth"],
+                "import_growth": summary["import_growth"],
+                "product_share_of_trade": summary["product_share_of_trade"],
+            })
+        return results
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/concentration")
+def get_product_concentration(
+    product: str = Query(..., description="HS-2 commodity code"),
+    reporter: str = Query(..., description="Reporter country ISO code"),
+    flow: Optional[str] = Query("X", description="Trade flow: 'X' for exports, 'M' for imports"),
+    year: Optional[int] = Query(None, description="Reference year"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Computes partner concentration for the selected HS-2 chapter:
+    Partner HHI (0-10,000 scale), CR1, CR3, and concentration tier.
+    """
+    try:
+        return get_concentration_metrics(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            flow_code=flow or "X",
+            year=year,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/growth")
+def get_product_growth(
+    product: str = Query(..., description="HS-2 commodity code"),
+    reporter: Optional[str] = Query(None, description="Reporter ISO code"),
+    start_year: Optional[int] = Query(None, description="Start year"),
+    end_year: Optional[int] = Query(None, description="End year"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Calculates multi-year compound annual growth rate (CAGR) and annual momentum for the HS-2 chapter.
+    """
+    try:
+        return get_growth_analytics(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            start_year=start_year,
+            end_year=end_year,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/records")
+def get_product_records(
+    product: str = Query(..., description="HS-2 commodity code"),
+    reporter: Optional[str] = Query(None, description="Reporter ISO filter"),
+    partner: Optional[str] = Query(None, description="Partner ISO filter"),
+    flow: Optional[str] = Query(None, description="Flow filter ('M' or 'X')"),
+    year: Optional[int] = Query(None, description="Reference year filter"),
+    page: Optional[int] = Query(1, ge=1, description="Page number"),
+    page_size: Optional[int] = Query(15, ge=1, le=100, description="Records per page"),
+    sort_by: Optional[str] = Query("trade_value_usd", description="Column to sort by"),
+    sort_order: Optional[str] = Query("desc", description="Sort order: 'asc' or 'desc'"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns server-side paginated, searchable, sortable list of genuine HS-2 product trade records.
+    """
+    try:
+        return get_paginated_records(
+            db,
+            commodity_code=product,
+            reporter=reporter,
+            partner=partner,
+            flow=flow,
+            year=year,
+            page=page or 1,
+            page_size=page_size or 15,
+            sort_by=sort_by or "trade_value_usd",
+            sort_order=sort_order or "desc",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+
+@router.get("/coverage")
+def get_product_coverage(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns the comprehensive data availability and synchronization coverage matrix
+    for all 12 HS-2 product chapters.
+    """
+    return product_sync_service.get_coverage_matrix(db)
+
+
+@router.post("/sync")
+async def trigger_product_sync(
+    product: Optional[str] = Query(None, description="HS-2 code to sync, or omit for all 12"),
+    year: Optional[int] = Query(None, description="Specific year to sync"),
+    db: Session = Depends(get_db),
+    current_admin: User = Depends(require_admin),
+):
+    """
+    Admin-only endpoint to trigger asynchronous UN Comtrade data synchronization for HS-2 chapters.
+    """
+    if product and product.upper() == "TOTAL":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Query parameter 'product' is required.",
+            detail="Cannot sync macro 'TOTAL' via Product Analysis sync. Use Macro Data Management.",
         )
-
-    base_query = get_trade_v2_base_query(
-        db,
-        product=product.strip(),
-        partner=partner,
-        flow="M",
-        start_year=start_year,
-        end_year=end_year,
-    )
-
-    total_import_sum = base_query.with_entities(func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0)).scalar() or 0.0
-
-    rows = (
-        base_query.with_entities(
-            ReporterCountry.iso_code.label("reporter_iso"),
-            ReporterCountry.country_name.label("reporter_desc"),
-            func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("trade_value"),
-        )
-        .group_by(ReporterCountry.iso_code, ReporterCountry.country_name)
-        .order_by(func.sum(TradeRecordV2.primary_value).desc())
-        .limit(limit)
-        .all()
-    )
-
-    results = []
-    for r in rows:
-        val = float(r.trade_value or 0.0)
-        pct = (val / total_import_sum * 100.0) if total_import_sum > 0 else 0.0
-        results.append(
-            ProductTopCountryItem(
-                reporter_iso=r.reporter_iso,
-                reporter_desc=r.reporter_desc,
-                trade_value=val,
-                share_percentage=round(pct, 2),
-            )
-        )
-    return results
+    log = await product_sync_service.execute_sync(db, commodity_code=product, year=year)
+    return {
+        "status": log.status,
+        "sync_id": log.id,
+        "commodity_code": log.commodity_code,
+        "records_fetched": log.records_fetched,
+        "records_inserted": log.records_inserted,
+        "details": log.details,
+    }

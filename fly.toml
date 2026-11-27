@@ -6,6 +6,7 @@ primary_region = "iad"
   dockerfile = "backend/Dockerfile"
 
 [env]
+  APP_ENV = "production"
   PORT = "8000"
   DATA_DIR = "/app/data"
   DATABASE_URL = "sqlite:////app/data/trade_data.db"

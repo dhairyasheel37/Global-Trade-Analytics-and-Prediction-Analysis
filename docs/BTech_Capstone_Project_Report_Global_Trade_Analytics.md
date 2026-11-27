@@ -237,7 +237,7 @@ Decision-makers across trade ministries, macroeconomic investment firms, and glo
    - Basic dashboards display only simple volume sums, lacking formalized macroeconomic metrics such as the **Lafay Trade Balance Index (TBI)**, **Balassa Revealed Comparative Advantage (RTA)**, **Grubel-Lloyd intra-industry overlap (GLI)**, and **Hirschman-Herfindahl market concentration (HHI)**.
 2. **Absence of Counterfactual "What-If" Policy Simulation**:
    - When governments contemplate tariff interventions, stakeholders have no interactive platform to simulate the econometric outcome.
-   - They cannot interactively calculate how import demand contracts, how much customs revenue is generated (Laffer curve), or which neutral third-party exporting nations will capture diverted market share.
+   - They cannot interactively calculate how import demand contracts, how much customs revenue is generated across tariff sensitivity and yield curves, or which neutral third-party exporting nations will capture diverted market share.
 3. **Black-Box, Overfitted Forecasting with Lookahead Leakage**:
    - Generic business intelligence platforms apply standard regression or uncalibrated smoothing that leaks future values into historical training windows (e.g., computing unshifted rolling moving averages).
    - Analysts are offered no comparative benchmark against a simple historical mean baseline, and no side-by-side information criteria (**AIC/BIC**) to evaluate model parsimony across diverse modeling families.
@@ -318,6 +318,8 @@ A comparative cost and resource analysis highlights the economic viability of th
 | **Custom Econometric Modeling** | Not supported (Closed vendor models) | Custom Python API add-ons (\$10k+) | **Built-in (Armington + ML Arena)** |
 | **Automated Executive PDF Engine** | Manual slide copying | \$5,000 server reporting license | **Built-in (ReportLab Engine)** |
 | **Total Estimated First-Year Cost** | **\$30,000+** | **\$19,700+** | **<\$100.00** |
+
+*Note: Commercial proprietary figures represent illustrative industry benchmark estimates for comparative Total Cost of Ownership (TCO) evaluation.*
 
 ---
 
@@ -557,7 +559,7 @@ The application interface follows a **Dark-Mode Glassmorphism Design System** op
 | 🔔 Alerts & Outbox+-----------------------------------------------+----------------------------+ |
 | 📑 PDF/XL Reports | RECHARTS DYNAMIC VISUALIZATIONS & TABULAR BREAKDOWN                            |
 | ⚙️ Data Management| - Baseline vs. Tariff Shock Trajectory (2026-2030)                              |
-| ℹ️ About Project  | - Laffer Revenue Sensitivity Curve                                             |
+| ℹ️ About Project  | - Tariff Revenue Sensitivity Curve                                             |
 |                   | - Third-Party Trade Diversion Beneficiary Rankings (Ranked Bar Chart)          |
 +-------------------+--------------------------------------------------------------------------------+
 ```
@@ -879,7 +881,7 @@ The implementation environment utilizes modern, production-hardened toolchains:
 | **ASGI Web Server** | Uvicorn `0.28.0` (2 Worker Processes) | Production HTTP request processor |
 | **Database Engine** | SQLite 3.45 with `PRAGMA journal_mode=WAL` | Embedded relational persistence |
 | **Data Science Libraries** | Pandas `2.2`, NumPy `1.26`, Scikit-learn `1.4` | Matrix computations & regression |
-| **Time-Series Library** | Statsmodels `0.14.0` | SARIMAX Box-Jenkins state-space models |
+| **Time-Series Library** | Statsmodels `0.14.0` | ARIMA (univariate, non-seasonal) Box-Jenkins models |
 | **PDF Generation** | ReportLab `4.0.0` | Programmatic vector PDF compilation |
 | **Excel Generation** | OpenPyXL `3.1.0` | Styled XML spreadsheet generation |
 | **Frontend Runtime** | Node.js `20.12.0` / NPM `10.5` | React build environment |
@@ -896,8 +898,8 @@ The implementation environment utilizes modern, production-hardened toolchains:
 The application is structured into modular layers governed by strict Pydantic validation schemas:
 
 ### Key Pydantic Data Contracts ([`backend/app/schemas.py`](backend/app/schemas.py))
-* `PredictionResponse`: Encapsulates best-selected model metadata, historical points, multi-model projection overlays, consensus mean curve, 95% confidence bounds, and side-by-side metric tables (MAE, RMSE, MAPE, $R^2$, AIC, BIC).
-* `SimulationResponse`: Encapsulates baseline trade metrics, post-shock contracted volumes, customs revenue yields, Laffer sensitivity curves, and ranked third-party trade diversion beneficiaries.
+* `PredictionResponse`: Encapsulates best-selected model metadata (four models compared side-by-side with the best chosen by lowest test MAE), historical points, multi-model projection overlays, 95% confidence bounds, and side-by-side metric tables (MAE, RMSE, MAPE, $R^2$, AIC, BIC).
+* `SimulationResponse`: Encapsulates baseline trade metrics, post-shock contracted volumes, customs revenue yields, tariff sensitivity curves, and ranked third-party trade diversion beneficiaries.
 * `AlertRuleCreate`: Enforces validation on threshold rule definitions, supporting rule types `DEFICIT_EXPANSION_YOY`, `EXPORT_CONTRACTION_YOY`, `IMPORT_SURGE_YOY`, and `BALANCE_REVERSAL`.
 
 ---
@@ -998,7 +1000,7 @@ Testing follows the **Tripartite Testing Pyramid**:
 
 ## 6.3 Test Execution Results (168 Unit & Integration Tests)
 
-The full backend verification suite consists of **168 automated tests** executed via Pytest. The suite achieves a **100% pass rate** in 64.89 seconds:
+The full backend verification suite consists of **168 automated tests** executed via Pytest. The suite achieves a **100% pass rate** with execution times typically spanning 35 to 65 seconds (e.g., 33.77s on local verification runs):
 
 ```
 Platform: Windows 11 (Python 3.12.4, pytest-9.1.1)
@@ -1178,16 +1180,21 @@ npm run dev
 
 # **Chapter 13: References**
 
-1. **Armington, P. S.** (1969). *“A Theory of Demand for Products Distinguished by Place of Production”*, International Monetary Fund Staff Papers, 16(1), pp. 159–178.
-2. **Balassa, B.** (1965). *“Trade Liberalisation and 'Revealed' Comparative Advantage”*, The Manchester School of Economic and Social Studies, 33(2), pp. 99–123.
-3. **Box, G. E., Jenkins, G. M., Reinsel, G. C., & Ljung, G. M.** (2015). *“Time Series Analysis: Forecasting and Control”*, 5th Edition, John Wiley & Sons.
-4. **Breiman, L.** (2001). *“Random Forests”*, Machine Learning, 45(1), pp. 5–32.
-5. **Grubel, H. G., & Lloyd, P. J.** (1975). *“Intra-Industry Trade: The Theory and Measurement of International Trade in Differentiated Products”*, The Economic Journal, 85(340), pp. 646–648.
+1. **Armington, P. S.** (1969). *“A Theory of Demand for Products Distinguished by Place of Production”*, International Monetary Fund Staff Papers, 16(1), pp. 159–178. https://doi.org/10.2307/3866403
+2. **Balassa, B.** (1965). *“Trade Liberalisation and 'Revealed' Comparative Advantage”*, The Manchester School of Economic and Social Studies, 33(2), pp. 99–123. https://doi.org/10.1111/j.1467-9957.1965.tb00050.x
+3. **Box, G. E., Jenkins, G. M., Reinsel, G. C., & Ljung, G. M.** (2015). *“Time Series Analysis: Forecasting and Control”*, 5th Edition, John Wiley & Sons. https://doi.org/10.1002/9781118675922
+4. **Breiman, L.** (2001). *“Random Forests”*, Machine Learning, 45(1), pp. 5–32. https://doi.org/10.1023/A:1010933404324
+5. **Grubel, H. G., & Lloyd, P. J.** (1975). *“Intra-Industry Trade: The Theory and Measurement of International Trade in Differentiated Products”*, The Economic Journal, 85(340), pp. 646–648. https://doi.org/10.2307/2230647
 6. **Lafay, G.** (1992). *“The Measurement of Revealed Comparative Advantages”*, International Trade Modelling, Chapman and Hall, London, pp. 209–234.
-7. **United Nations Statistics Division (UNSD)** (2024). *“UN Comtrade Database: International Merchandise Trade Statistics Concepts and Definitions”*, United Nations Publications, New York.
-8. **Tiangolo, S.** (2024). *“FastAPI: High-Performance Python Web Framework”*, https://fastapi.tiangolo.com/.
-9. **Meta Open Source** (2026). *“React 19 Documentation: Concurrent Features and Actions”*, https://react.dev/.
-10. **Docker Inc.** (2024). *“Docker Compose Specification & Multi-Stage Production Best Practices”*, https://docs.docker.com/.
+7. **Hirschman, A. O.** (1945). *“National Power and the Structure of Foreign Trade”*, University of California Press, Berkeley.
+8. **Herfindahl, O. C.** (1950). *“Concentration in the US Steel Industry”*, Doctoral Dissertation, Columbia University.
+9. **United Nations Statistics Division (UNSD)** (2024). *“UN Comtrade Database: International Merchandise Trade Statistics Concepts and Definitions”*, United Nations Publications, New York. https://comtradeplus.un.org/
+10. **World Customs Organization (WCO)** (2022). *“The Harmonized Commodity Description and Coding System”*, WCO Brussels. https://www.wcoomd.org/
+11. **Tiangolo, S.** (2024). *“FastAPI: High-Performance Python Web Framework”*, https://fastapi.tiangolo.com/.
+12. **Meta Open Source** (2026). *“React 19 Documentation: Concurrent Features and Actions”*, https://react.dev/.
+13. **Docker Inc.** (2024). *“Docker Compose Specification & Multi-Stage Production Best Practices”*, https://docs.docker.com/.
+14. **ReportLab Europe Ltd.** (2024). *“ReportLab PDF Generation User Guide”*, https://www.reportlab.com/.
+15. **Hyndman, R. J., & Athanasopoulos, G.** (2018). *“Forecasting: Principles and Practice”*, 2nd Edition, OTexts, Melbourne. https://otexts.com/fpp2/
 
 ---
 

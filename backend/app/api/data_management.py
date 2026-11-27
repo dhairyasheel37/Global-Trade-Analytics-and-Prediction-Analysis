@@ -109,6 +109,68 @@ def _looks_like_iso_code(code: str) -> bool:
     return bool(re.fullmatch(r"[A-Z0-9]{2,4}", code.strip().upper()))
 
 
+def _get_or_create_refs(
+    db: Session,
+    countries_by_iso: Dict[str, Country],
+    products_by_code: Dict[str, Product],
+    rep_iso: str,
+    rep_desc: str,
+    par_iso: str,
+    par_desc: str,
+    cmd_code: str,
+    cmd_desc: str,
+) -> Tuple[Country, Country, Product]:
+    """Resolves or inserts Country and Product dimension records using in-request caches."""
+    if rep_iso not in countries_by_iso:
+        new_c = Country(iso_code=rep_iso, country_name=rep_desc)
+        db.add(new_c)
+        db.flush()
+        countries_by_iso[rep_iso] = new_c
+    if par_iso not in countries_by_iso:
+        new_c = Country(iso_code=par_iso, country_name=par_desc)
+        db.add(new_c)
+        db.flush()
+        countries_by_iso[par_iso] = new_c
+    if cmd_code not in products_by_code:
+        level = "TOTAL" if cmd_code == "TOTAL" else ("HS2" if len(cmd_code) <= 2 else "HS4")
+        new_p = Product(product_code=cmd_code, product_name=cmd_desc, product_level=level)
+        db.add(new_p)
+        db.flush()
+        products_by_code[cmd_code] = new_p
+    return countries_by_iso[rep_iso], countries_by_iso[par_iso], products_by_code[cmd_code]
+
+
+def _record_csv_upload_log(
+    db: Session,
+    *,
+    filename: str,
+    admin_username: str,
+    target_label: str,
+    records_read: int,
+    inserted_count: int,
+    skipped_count: int,
+    invalid_count: int,
+) -> None:
+    """Persists a DataSyncLog audit row for CSV uploads across both v1 and v2 paths."""
+    try:
+        csv_log = DataSyncLog(
+            sync_type="CSV_UPLOAD",
+            status="SUCCESS",
+            started_at=datetime.now(timezone.utc),
+            completed_at=datetime.now(timezone.utc),
+            records_processed=records_read,
+            records_inserted=inserted_count,
+            records_skipped=skipped_count,
+            records_rejected=invalid_count,
+            source_name=filename,
+            details=f"Admin: {admin_username}, Target: {target_label}",
+        )
+        db.add(csv_log)
+        db.commit()
+    except Exception as log_err:
+        logger.warning(f"Could not record sync log for CSV upload: {log_err}")
+
+
 # ── GET /api/admin/data/overview ─────────────────────────────────────────────
 
 @router.get("/overview", response_model=DataOverviewResponse)
@@ -516,6 +578,13 @@ async def upload_csv(
                     f"non_numeric_primaryValue (value='{row.get('primaryValue', '')}')"
                 )
 
+            # 5. cmdCode must strictly be TOTAL
+            cmd_code = str(row.get("cmdCode", "TOTAL")).strip().upper()
+            if cmd_code != "TOTAL":
+                reasons_this_row.append(
+                    f"non_total_commodity (cmdCode='{cmd_code}' rejected; system operates strictly on 'TOTAL' commodity aggregate)"
+                )
+
             if reasons_this_row:
                 for r in reasons_this_row:
                     rejection_buckets[r].append(row_num)
@@ -560,38 +629,35 @@ async def upload_csv(
             ).all()
         )
 
+        existing_v1_keys: Set[Tuple] = {
+            (r, rep.upper(), par.upper(), fl.upper(), cmd.upper())
+            for r, rep, par, fl, cmd in db.query(
+                TradeRecord.refYear,
+                TradeRecord.reporterISO,
+                TradeRecord.partnerISO,
+                TradeRecord.flowCode,
+                TradeRecord.cmdCode,
+            ).all()
+        }
+
         new_v2_records: List[TradeRecordV2] = []
+        mirrored_v1_records: List[TradeRecord] = []
         skipped_count = 0
         inserted_keys: Set[Tuple[int, int, int, int, str]] = set()
+        inserted_v1_mirror_keys: Set[Tuple] = set()
 
         for rec in valid_rows:
-            # Lookup or insert reporter country
-            rep_iso = rec["reporterISO"]
-            if rep_iso not in countries_by_iso:
-                new_c = Country(iso_code=rep_iso, country_name=rec["reporterDesc"])
-                db.add(new_c)
-                db.flush()
-                countries_by_iso[rep_iso] = new_c
-            rep_obj = countries_by_iso[rep_iso]
-
-            # Lookup or insert partner country
-            par_iso = rec["partnerISO"]
-            if par_iso not in countries_by_iso:
-                new_c = Country(iso_code=par_iso, country_name=rec["partnerDesc"])
-                db.add(new_c)
-                db.flush()
-                countries_by_iso[par_iso] = new_c
-            par_obj = countries_by_iso[par_iso]
-
-            # Lookup or insert product
-            cmd_code = rec["cmdCode"]
-            if cmd_code not in products_by_code:
-                level = "TOTAL" if cmd_code == "TOTAL" else ("HS2" if len(cmd_code) <= 2 else "HS4")
-                new_p = Product(product_code=cmd_code, product_name=rec["cmdDesc"], product_level=level)
-                db.add(new_p)
-                db.flush()
-                products_by_code[cmd_code] = new_p
-            prod_obj = products_by_code[cmd_code]
+            rep_obj, par_obj, prod_obj = _get_or_create_refs(
+                db,
+                countries_by_iso,
+                products_by_code,
+                rec["reporterISO"],
+                rec["reporterDesc"],
+                rec["partnerISO"],
+                rec["partnerDesc"],
+                rec["cmdCode"],
+                rec["cmdDesc"],
+            )
 
             key = (rec["year"], rep_obj.country_id, par_obj.country_id, prod_obj.product_id, rec["flowCode"])
             if key in existing_v2_keys or key in inserted_keys:
@@ -617,15 +683,46 @@ async def upload_csv(
                 )
                 inserted_keys.add(key)
 
+                # Mirror World/TOTAL rows to legacy baseline trade_records for overview parity
+                v1_key = (rec["year"], rec["reporterISO"], rec["partnerISO"], rec["flowCode"], rec["cmdCode"])
+                if (
+                    rec["partnerISO"] == "W00"
+                    and rec["cmdCode"] == "TOTAL"
+                    and v1_key not in existing_v1_keys
+                    and v1_key not in inserted_v1_mirror_keys
+                ):
+                    mirrored_v1_records.append(
+                        TradeRecord(
+                            refYear=rec["year"],
+                            reporterISO=rec["reporterISO"],
+                            reporterDesc=rec["reporterDesc"],
+                            flowCode=rec["flowCode"],
+                            flowDesc=rec["flowDesc"],
+                            partnerISO=rec["partnerISO"],
+                            partnerDesc=rec["partnerDesc"],
+                            cmdCode=rec["cmdCode"],
+                            cmdDesc=rec["cmdDesc"],
+                            primaryValue=rec["primaryValue"],
+                            fobvalue=rec["fobvalue"],
+                            cifvalue=rec["cifvalue"],
+                            qty=rec["qty"],
+                            tradeValue=rec["primaryValue"],
+                        )
+                    )
+                    inserted_v1_mirror_keys.add(v1_key)
+
         if new_v2_records:
             try:
                 batch_size = 500
                 for i in range(0, len(new_v2_records), batch_size):
                     db.bulk_save_objects(new_v2_records[i : i + batch_size])
+                for i in range(0, len(mirrored_v1_records), batch_size):
+                    db.bulk_save_objects(mirrored_v1_records[i : i + batch_size])
                 db.commit()
                 logger.info(
-                    f"Granular upload by '{admin.username}': inserted {len(new_v2_records)}, "
-                    f"skipped {skipped_count}, rejected {invalid_count} into trade_records_v2."
+                    f"Granular/v2 upload by '{admin.username}': inserted {len(new_v2_records)} v2 rows "
+                    f"(mirrored {len(mirrored_v1_records)} v1 W00 TOTAL), "
+                    f"skipped {skipped_count}, rejected {invalid_count}."
                 )
             except Exception as exc:
                 db.rollback()
@@ -642,6 +739,16 @@ async def upload_csv(
             for reason, idxs in sorted(rejection_buckets.items())
         ]
         inserted_count = len(new_v2_records)
+        _record_csv_upload_log(
+            db,
+            filename=filename,
+            admin_username=admin.username,
+            target_label=target or "auto(v2)",
+            records_read=records_read,
+            inserted_count=inserted_count,
+            skipped_count=skipped_count,
+            invalid_count=invalid_count,
+        )
         msg = (
             f"Upload complete: {inserted_count} new record(s) inserted into trade_records_v2, "
             f"{skipped_count} skipped (duplicates), "
@@ -717,6 +824,13 @@ async def upload_csv(
                 f"non_numeric_primaryValue (value='{row.get('primaryValue', '')}')"
             )
 
+        # 5. cmdCode must strictly be TOTAL
+        cmd_code = str(row.get("cmdCode", "TOTAL")).strip().upper()
+        if cmd_code != "TOTAL":
+            reasons_this_row.append(
+                f"non_total_commodity (cmdCode='{cmd_code}' rejected; system operates strictly on 'TOTAL' commodity aggregate)"
+            )
+
         if reasons_this_row:
             for r in reasons_this_row:
                 rejection_buckets[r].append(row_num)
@@ -764,9 +878,23 @@ async def upload_csv(
         for r, rep, par, fl, cmd in existing_keys
     }
 
+    countries_by_iso = {c.iso_code.upper(): c for c in db.query(Country).all()}
+    products_by_code = {p.product_code.upper(): p for p in db.query(Product).all()}
+    existing_v2_keys: Set[Tuple[int, int, int, int, str]] = set(
+        db.query(
+            TradeRecordV2.year,
+            TradeRecordV2.reporter_id,
+            TradeRecordV2.partner_id,
+            TradeRecordV2.product_id,
+            TradeRecordV2.flow_code,
+        ).all()
+    )
+
     new_records: List[TradeRecord] = []
+    mirrored_v2_records: List[TradeRecordV2] = []
     skipped_count = 0
     inserted_keys: Set[Tuple] = set()
+    inserted_v2_mirror_keys: Set[Tuple[int, int, int, int, str]] = set()
 
     for rec in valid_rows:
         key = (
@@ -782,6 +910,39 @@ async def upload_csv(
             new_records.append(TradeRecord(**rec))
             inserted_keys.add(key)
 
+            # Mirror new TOTAL rows into normalized trade_records_v2 so Pipeline A analytics stay in sync
+            rep_obj, par_obj, prod_obj = _get_or_create_refs(
+                db,
+                countries_by_iso,
+                products_by_code,
+                rec["reporterISO"],
+                rec["reporterDesc"],
+                rec["partnerISO"],
+                rec["partnerDesc"],
+                rec["cmdCode"].upper(),
+                rec["cmdDesc"],
+            )
+            v2_key = (rec["refYear"], rep_obj.country_id, par_obj.country_id, prod_obj.product_id, rec["flowCode"])
+            if v2_key not in existing_v2_keys and v2_key not in inserted_v2_mirror_keys:
+                mirrored_v2_records.append(
+                    TradeRecordV2(
+                        year=rec["refYear"],
+                        reporter_id=rep_obj.country_id,
+                        partner_id=par_obj.country_id,
+                        product_id=prod_obj.product_id,
+                        flow_code=rec["flowCode"],
+                        flow_name=rec["flowDesc"],
+                        primary_value=rec["primaryValue"],
+                        fob_value=rec["fobvalue"],
+                        cif_value=rec["cifvalue"],
+                        quantity=rec["qty"],
+                        source="CSV_UPLOAD",
+                        is_reported=True,
+                        is_aggregate=(rec["partnerISO"] == "W00" and rec["cmdCode"].upper() == "TOTAL"),
+                    )
+                )
+                inserted_v2_mirror_keys.add(v2_key)
+
     # ── Batch insert ──────────────────────────────────────────────────────────
 
     if new_records:
@@ -789,9 +950,12 @@ async def upload_csv(
             batch_size = 500
             for i in range(0, len(new_records), batch_size):
                 db.bulk_save_objects(new_records[i : i + batch_size])
+            for i in range(0, len(mirrored_v2_records), batch_size):
+                db.bulk_save_objects(mirrored_v2_records[i : i + batch_size])
             db.commit()
             logger.info(
-                f"Upload by '{admin.username}': inserted {len(new_records)}, "
+                f"Upload by '{admin.username}': inserted {len(new_records)} v1 "
+                f"(mirrored {len(mirrored_v2_records)} v2), "
                 f"skipped {skipped_count}, rejected {invalid_count} from '{filename}'."
             )
         except Exception as exc:
@@ -802,6 +966,7 @@ async def upload_csv(
                 detail=f"Database error during insert: {exc}",
             )
     else:
+        db.commit()
         logger.info(
             f"Upload by '{admin.username}': 0 new records to insert from '{filename}'."
         )
@@ -821,23 +986,16 @@ async def upload_csv(
     )
 
     # Persist audit record in data_sync_logs
-    try:
-        csv_log = DataSyncLog(
-            sync_type="CSV_UPLOAD",
-            status="SUCCESS",
-            started_at=datetime.now(timezone.utc),
-            completed_at=datetime.now(timezone.utc),
-            records_processed=records_read,
-            records_inserted=inserted_count,
-            records_skipped=skipped_count,
-            records_rejected=invalid_count,
-            source_name=filename,
-            details=f"Admin: {admin.username}, Target: {target or 'auto'}",
-        )
-        db.add(csv_log)
-        db.commit()
-    except Exception as log_err:
-        logger.warning(f"Could not record sync log for CSV upload: {log_err}")
+    _record_csv_upload_log(
+        db,
+        filename=filename,
+        admin_username=admin.username,
+        target_label=target or "auto(v1)",
+        records_read=records_read,
+        inserted_count=inserted_count,
+        skipped_count=skipped_count,
+        invalid_count=invalid_count,
+    )
 
     return UploadResponse(
         filename=filename,

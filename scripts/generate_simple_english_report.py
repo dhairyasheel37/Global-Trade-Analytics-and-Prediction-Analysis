@@ -535,7 +535,7 @@ def generate_report():
         ("GLI", "Grubel-Lloyd Intra-Industry Trade Index"),
         ("HHI", "Hirschman-Herfindahl Concentration Index"),
         ("ARIMA", "AutoRegressive Integrated Moving Average"),
-        ("ETS", "Error, Trend, Seasonal Exponential Smoothing"),
+        ("ETS", "Exponential Smoothing (Additive Damped Trend, Non-Seasonal: ETS(A, Ad, N))"),
         ("AIC / BIC", "Akaike Information Criterion / Bayesian Information Criterion")
     ]
     for row_idx, row_vals in enumerate(abbr_data):
@@ -741,7 +741,8 @@ def generate_report():
     
     add_body_p(
         doc,
-        "By using modern open-source technologies (FastAPI, React 19, SQLite) and Docker containers, this platform reduces software costs "
+        "Note: Commercial platform cost figures represent illustrative industry benchmark estimates for Total Cost of Ownership (TCO) comparison. "
+        "By using modern open-source technologies (FastAPI, React 19, SQLite) and container configurations, this platform reduces software costs "
         "by more than 99.8% compared to commercial alternatives. At the same time, it provides complete code transparency and offline execution."
     )
 
@@ -1223,7 +1224,7 @@ def build_pdf_dossier(report_data: dict, output_stream: io.BytesIO):
     add_body_p(
         doc,
         "The testing suite contains 168 automated tests across 18 test suites run using Pytest. "
-        "All 168 tests pass with 100% success in 64.89 seconds:"
+        "All 168 tests pass with 100% success (typically spanning 35 to 65 seconds, e.g., 33.77s on local runs):"
     )
     
     test_table = doc.add_table(rows=12, cols=4)
@@ -1240,7 +1241,7 @@ def build_pdf_dossier(report_data: dict, output_stream: io.BytesIO):
         ("test_simulator.py", "8 Passed", "2.3s", "Armington elasticity, tariff shocks, trade diversion"),
         ("test_reports.py & test_reports_export.py", "12 Passed", "5.7s", "ReportLab PDF generation, OpenPyXL Excel models"),
         ("test_alerts.py & test_data_management.py", "22 Passed", "6.1s", "Anomaly threshold rules, SMTP outbox, CSV upload"),
-        ("Full Suite (18 Modules)", "168 Passed", "64.89s", "100% Pass Rate across all endpoints (0 Regressions)")
+        ("Full Suite (18 Modules)", "168 Passed", "35–65s (~33.8s)", "100% Pass Rate across all endpoints (0 Regressions)")
     ]
     for row_idx, row_vals in enumerate(test_data):
         for col_idx, text in enumerate(row_vals):
@@ -1493,21 +1494,21 @@ def build_pdf_dossier(report_data: dict, output_stream: io.BytesIO):
 
     add_heading_styled(doc, "13. References", level=1)
     references = [
-        "Armington, P. S. (1969). “A Theory of Demand for Products Distinguished by Place of Production”, IMF Staff Papers, 16(1), pp. 159–178.",
-        "Balassa, B. (1965). “Trade Liberalisation and 'Revealed' Comparative Advantage”, The Manchester School of Econ. Studies, 33(2), pp. 99–123.",
-        "Box, G. E., Jenkins, G. M., Reinsel, G. C., & Ljung, G. M. (2015). “Time Series Analysis: Forecasting and Control”, 5th Ed., John Wiley & Sons.",
-        "Breiman, L. (2001). “Random Forests”, Machine Learning, 45(1), pp. 5–32.",
-        "Grubel, H. G., & Lloyd, P. J. (1975). “Intra-Industry Trade: Theory and Measurement”, The Economic Journal, 85(340), pp. 646–648.",
+        "Armington, P. S. (1969). “A Theory of Demand for Products Distinguished by Place of Production”, IMF Staff Papers, 16(1), pp. 159–178. https://doi.org/10.2307/3866403",
+        "Balassa, B. (1965). “Trade Liberalisation and 'Revealed' Comparative Advantage”, The Manchester School of Econ. Studies, 33(2), pp. 99–123. https://doi.org/10.1111/j.1467-9957.1965.tb00050.x",
+        "Box, G. E., Jenkins, G. M., Reinsel, G. C., & Ljung, G. M. (2015). “Time Series Analysis: Forecasting and Control”, 5th Ed., John Wiley & Sons. https://doi.org/10.1002/9781118675922",
+        "Breiman, L. (2001). “Random Forests”, Machine Learning, 45(1), pp. 5–32. https://doi.org/10.1023/A:1010933404324",
+        "Grubel, H. G., & Lloyd, P. J. (1975). “Intra-Industry Trade: Theory and Measurement”, The Economic Journal, 85(340), pp. 646–648. https://doi.org/10.2307/2230647",
         "Lafay, G. (1992). “The Measurement of Revealed Comparative Advantages”, International Trade Modelling, Chapman and Hall, pp. 209–234.",
         "Hirschman, A. O. (1945). “National Power and the Structure of Foreign Trade”, University of California Press, Berkeley.",
         "Herfindahl, O. C. (1950). “Concentration in the US Steel Industry”, Doctoral Dissertation, Columbia University.",
-        "United Nations Statistics Division (UNSD) (2024). “UN Comtrade Database Concepts and Definitions”, United Nations Publications.",
-        "World Customs Organization (WCO) (2022). “The Harmonized Commodity Description and Coding System”, WCO Brussels.",
-        "Tiangolo, S. (2024). “FastAPI: Modern High-Performance Python Web Framework”, https://fastapi.tiangolo.com/.",
-        "Meta Open Source (2026). “React 19 Documentation and Concurrent Features”, https://react.dev/.",
-        "Docker Inc. (2024). “Docker Compose Specification and Multi-Stage Best Practices”, https://docs.docker.com/.",
-        "ReportLab Europe Ltd. (2024). “ReportLab PDF Generation User Guide”, https://www.reportlab.com/.",
-        "Hyndman, R. J., & Athanasopoulos, G. (2018). “Forecasting: Principles and Practice”, 2nd Edition, OTexts, Melbourne."
+        "United Nations Statistics Division (UNSD) (2024). “UN Comtrade Database Concepts and Definitions”, United Nations Publications. https://comtradeplus.un.org/",
+        "World Customs Organization (WCO) (2022). “The Harmonized Commodity Description and Coding System”, WCO Brussels. https://www.wcoomd.org/",
+        "Tiangolo, S. (2024). “FastAPI: Modern High-Performance Python Web Framework”, https://fastapi.tiangolo.com/",
+        "Meta Open Source (2026). “React 19 Documentation and Concurrent Features”, https://react.dev/",
+        "Docker Inc. (2024). “Docker Compose Specification and Multi-Stage Best Practices”, https://docs.docker.com/",
+        "ReportLab Europe Ltd. (2024). “ReportLab PDF Generation User Guide”, https://www.reportlab.com/",
+        "Hyndman, R. J., & Athanasopoulos, G. (2018). “Forecasting: Principles and Practice”, 2nd Edition, OTexts, Melbourne. https://otexts.com/fpp2/"
     ]
     for idx, ref in enumerate(references, 1):
         add_body_p(doc, f"[{idx}] {ref}")

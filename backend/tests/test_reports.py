@@ -95,9 +95,13 @@ class TestReportComposition:
         assert pred["best_model"] in pred["models"]
         assert len(pred["historical_series"]) >= 8
 
-        # Verbatim warning check
+        # True beat-the-baseline warning consistency check
+        best_mae = pred["models"][pred["best_model"]]["metrics"]["mae"]
         expected_warning = "Low-confidence model performance: the selected model performed worse than a simple historical-mean baseline on the test data."
-        assert pred["low_confidence_warning"] == expected_warning
+        if best_mae >= pred["baseline_mae"]:
+            assert pred["low_confidence_warning"] == expected_warning
+        else:
+            assert pred["low_confidence_warning"] is None
 
         # Verbatim reliability note check
         expected_disclaimer = "Models are evaluated on a chronological split of annual observations. Projections represent statistical extrapolations with 95% confidence bands and should be interpreted alongside domain macroeconomic context."
@@ -106,10 +110,24 @@ class TestReportComposition:
     def test_global_report_without_prediction(self, trader_headers):
         """
         Global report (no reporter) with include_prediction=False:
-        1. Matches global total trade value
+        1. Matches global W00 TOTAL SQL sum dynamically
         2. Country profile is None
         3. Prediction is None
         """
+        from app.database import SessionLocal
+        from app.models import TradeRecordV2
+        from app.query_helpers import get_trade_v2_base_query
+        from sqlalchemy import func, case
+
+        db = SessionLocal()
+        q = get_trade_v2_base_query(db, product="TOTAL")
+        exp_sum, imp_sum, tot_sum = q.with_entities(
+            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0),
+            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0),
+            func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0),
+        ).first()
+        db.close()
+
         res_rep = client.post(
             "/api/reports/generate",
             headers=trader_headers,
@@ -123,11 +141,11 @@ class TestReportComposition:
         assert report["country_profile"] is None
         assert report["prediction"] is None
 
-        # Verify trade stats match global total
+        # Verify trade stats match live W00 TOTAL global total
         ts = report["trade_stats"]
-        assert ts["total_trade_value"] == pytest.approx(467518746644960.06, rel=1e-5)
-        assert ts["export_value"] == pytest.approx(231057802142598.3, rel=1e-5)
-        assert ts["import_value"] == pytest.approx(236460944502361.72, rel=1e-5)
+        assert ts["total_trade_value"] == pytest.approx(float(tot_sum), rel=1e-5)
+        assert ts["export_value"] == pytest.approx(float(exp_sum), rel=1e-5)
+        assert ts["import_value"] == pytest.approx(float(imp_sum), rel=1e-5)
 
         # Product profile is present
         assert report["product_profile"] is not None

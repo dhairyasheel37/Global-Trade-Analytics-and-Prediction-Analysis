@@ -13,7 +13,7 @@ Provides:
 import math
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, Query, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 from sqlalchemy import func, case
 
 from app.database import get_db
@@ -30,17 +30,40 @@ from app.schemas import (
     BilateralDirectedFlow,
     BilateralMatrixResponse,
 )
+from app.services.concentration_service import (
+    compute_country_concentration_risk,
+    get_concentration_risk_rankings,
+    compute_historical_concentration_trend,
+)
 from app.utils.logger import logger
 
 router = APIRouter(prefix="/economic-metrics", tags=["Economic Metrics & Specialized Indices"])
+
+ReporterCountry = aliased(Country, name="econ_reporter_country")
+PartnerCountry = aliased(Country, name="econ_partner_country")
+ProductEntity = aliased(Product, name="econ_product_entity")
 
 # Standard Economic Country Group Presets
 G20_COUNTRIES = ["USA", "CHN", "DEU", "JPN", "GBR", "FRA", "IND", "ITA", "BRA", "CAN", "KOR", "RUS", "AUS", "MEX", "IDN", "SAU", "TUR", "ARG", "ZAF"]
 BRICS_COUNTRIES = ["BRA", "RUS", "IND", "CHN", "ZAF", "EGY", "ETH", "IRN", "ARE"]
 
 
+def _base_macro_w00_query(db: Session):
+    """Strict Pipeline A macro filter: TOTAL product and World (W00) aggregate partner only."""
+    return (
+        db.query(TradeRecordV2)
+        .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+        .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
+        .join(ProductEntity, TradeRecordV2.product_id == ProductEntity.product_id)
+        .filter(
+            ProductEntity.product_code == "TOTAL",
+            PartnerCountry.iso_code == "W00",
+        )
+    )
+
+
 def _get_preset_countries(preset: str, db: Session, limit: int = 10) -> List[str]:
-    """Helper to resolve country presets."""
+    """Helper to resolve country presets strictly from W00 TOTAL macro aggregates."""
     preset = preset.lower().strip()
     if preset == "g20":
         return G20_COUNTRIES
@@ -49,20 +72,19 @@ def _get_preset_countries(preset: str, db: Session, limit: int = 10) -> List[str
     elif preset in ["top10", "top25", "all"]:
         top_limit = 10 if preset == "top10" else (25 if preset == "top25" else 190)
         rows = (
-            db.query(Country.iso_code)
-            .join(TradeRecordV2, TradeRecordV2.reporter_id == Country.country_id)
-            .group_by(Country.iso_code)
+            _base_macro_w00_query(db)
+            .with_entities(ReporterCountry.iso_code)
+            .group_by(ReporterCountry.iso_code)
             .order_by(func.sum(TradeRecordV2.primary_value).desc())
             .limit(top_limit)
             .all()
         )
         return [r[0] for r in rows]
     else:
-        # Default top 10
         rows = (
-            db.query(Country.iso_code)
-            .join(TradeRecordV2, TradeRecordV2.reporter_id == Country.country_id)
-            .group_by(Country.iso_code)
+            _base_macro_w00_query(db)
+            .with_entities(ReporterCountry.iso_code)
+            .group_by(ReporterCountry.iso_code)
             .order_by(func.sum(TradeRecordV2.primary_value).desc())
             .limit(limit)
             .all()
@@ -87,9 +109,10 @@ def get_economic_indices(
     - Hirschman-Herfindahl Index (HHI) for Global Export Concentration
     """
     query = (
-        db.query(
-            Country.iso_code.label("iso_code"),
-            Country.country_name.label("country_name"),
+        _base_macro_w00_query(db)
+        .with_entities(
+            ReporterCountry.iso_code.label("iso_code"),
+            ReporterCountry.country_name.label("country_name"),
             func.coalesce(
                 func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)),
                 0.0,
@@ -100,8 +123,7 @@ def get_economic_indices(
             ).label("import_value"),
             func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("total_trade_value"),
         )
-        .join(Country, TradeRecordV2.reporter_id == Country.country_id)
-        .group_by(Country.iso_code, Country.country_name)
+        .group_by(ReporterCountry.iso_code, ReporterCountry.country_name)
     )
 
     if year is not None:
@@ -261,9 +283,10 @@ def get_heatmap_matrix(
     s_yr = start_year or 2014
     e_yr = end_year or 2025
 
-    # 2. Get available years in range
+    # 2. Get available years in range (strict W00 TOTAL macro aggregate)
     years_db = (
-        db.query(TradeRecordV2.year)
+        _base_macro_w00_query(db)
+        .with_entities(TradeRecordV2.year)
         .filter(TradeRecordV2.year >= s_yr, TradeRecordV2.year <= e_yr)
         .distinct()
         .order_by(TradeRecordV2.year.asc())
@@ -273,9 +296,10 @@ def get_heatmap_matrix(
     if not years:
         years = list(range(s_yr, e_yr + 1))
 
-    # 3. Global annual totals (for market share & RTA computation)
+    # 3. Global annual totals (for market share & RTA computation, strict W00 TOTAL)
     global_annual = (
-        db.query(
+        _base_macro_w00_query(db)
+        .with_entities(
             TradeRecordV2.year.label("year"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("tot_exp"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("tot_imp"),
@@ -287,19 +311,19 @@ def get_heatmap_matrix(
     global_exp_map = {r.year: float(r.tot_exp or 0.0) for r in global_annual}
     global_imp_map = {r.year: float(r.tot_imp or 0.0) for r in global_annual}
 
-    # 4. Country annual flows
+    # 4. Country annual flows (strict W00 TOTAL macro aggregate)
     country_annual = (
-        db.query(
-            Country.iso_code.label("iso"),
-            Country.country_name.label("name"),
+        _base_macro_w00_query(db)
+        .with_entities(
+            ReporterCountry.iso_code.label("iso"),
+            ReporterCountry.country_name.label("name"),
             TradeRecordV2.year.label("year"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("exp"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("imp"),
         )
-        .join(Country, TradeRecordV2.reporter_id == Country.country_id)
-        .filter(Country.iso_code.in_(target_isos))
+        .filter(ReporterCountry.iso_code.in_(target_isos))
         .filter(TradeRecordV2.year.in_(years))
-        .group_by(Country.iso_code, Country.country_name, TradeRecordV2.year)
+        .group_by(ReporterCountry.iso_code, ReporterCountry.country_name, TradeRecordV2.year)
         .all()
     )
 
@@ -491,17 +515,17 @@ def get_correlation_matrix(
     name_lookup = {r[0]: r[1] for r in c_info}
     ordered_reporters = [ReporterOption(iso=iso, desc=name_lookup.get(iso, iso)) for iso in target_isos if iso in name_lookup]
 
-    # Fetch annual series for each country
+    # Fetch annual series for each country (strict W00 TOTAL macro aggregate)
     rows = (
-        db.query(
-            Country.iso_code.label("iso"),
+        _base_macro_w00_query(db)
+        .with_entities(
+            ReporterCountry.iso_code.label("iso"),
             TradeRecordV2.year.label("year"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("exp"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("imp"),
         )
-        .join(Country, TradeRecordV2.reporter_id == Country.country_id)
-        .filter(Country.iso_code.in_([r.iso for r in ordered_reporters]))
-        .group_by(Country.iso_code, TradeRecordV2.year)
+        .filter(ReporterCountry.iso_code.in_([r.iso for r in ordered_reporters]))
+        .group_by(ReporterCountry.iso_code, TradeRecordV2.year)
         .order_by(TradeRecordV2.year.asc())
         .all()
     )
@@ -569,25 +593,25 @@ def get_bilateral_matrix(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns an interaction and comparative merchandise balance matrix for key global trading economies.
-    Displays comparative bilateral turnover and trade differential metrics between major economic powerhouses.
+    Returns a comparative macroeconomic balance differential matrix (Bal_A - Bal_B, World TOTAL aggregate)
+    across major global trading economies without mixing bilateral or granular sub-sector rows.
     """
     target_isos = [c.strip().upper() for c in (countries or "USA,CHN,DEU,IND,GBR,JPN").split(",") if c.strip()][:12]
     c_info = db.query(Country.iso_code, Country.country_name).filter(Country.iso_code.in_(target_isos)).all()
     name_lookup = {r[0]: r[1] for r in c_info}
     ordered_reporters = [ReporterOption(iso=iso, desc=name_lookup.get(iso, iso)) for iso in target_isos if iso in name_lookup]
 
-    # Fetch cumulative trade statistics for the selected economies
+    # Fetch cumulative W00 TOTAL trade statistics for the selected economies
     rows = (
-        db.query(
-            Country.iso_code.label("iso"),
+        _base_macro_w00_query(db)
+        .with_entities(
+            ReporterCountry.iso_code.label("iso"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("exp"),
             func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("imp"),
             func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("tot"),
         )
-        .join(Country, TradeRecordV2.reporter_id == Country.country_id)
-        .filter(Country.iso_code.in_([r.iso for r in ordered_reporters]))
-        .group_by(Country.iso_code)
+        .filter(ReporterCountry.iso_code.in_([r.iso for r in ordered_reporters]))
+        .group_by(ReporterCountry.iso_code)
         .all()
     )
 
@@ -628,7 +652,54 @@ def get_bilateral_matrix(
 
     return BilateralMatrixResponse(
         countries=ordered_reporters,
-        metric_title="Comparative Trade Balance Gap (Bal_A - Bal_B in USD)",
+        metric_title="Comparative Macroeconomic Trade Balance Gap (Bal_A - Bal_B in USD, World TOTAL)",
         matrix=matrix,
         pairs=pairs,
     )
+
+
+@router.get("/concentration-risk")
+def get_concentration_risk(
+    reporter: str = Query("USA", description="Reporter ISO code"),
+    year: Optional[int] = Query(None, description="Target year"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Computes Partner HHI, Product HHI, CR1/CR3 dependency ratios, and composite TCRI score.
+    """
+    return compute_country_concentration_risk(db, reporter_iso=reporter, year=year)
+
+
+@router.get("/concentration-risk/rankings")
+def get_concentration_rankings(
+    year: Optional[int] = Query(None, description="Target year"),
+    limit: int = Query(50, ge=1, le=190),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns sovereign trade concentration risk rankings (TCRI) sorted by vulnerability score.
+    """
+    return get_concentration_risk_rankings(db, year=year, limit=limit)
+
+
+@router.get("/concentration-risk/trend")
+def get_concentration_trend(
+    reporter: str = Query("USA", description="Reporter ISO code"),
+    start_year: int = Query(2014, ge=2014, le=2025),
+    end_year: int = Query(2024, ge=2014, le=2025),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns multi-year historical concentration trend (TCRI, HHI, and risk tier evolution).
+    """
+    return compute_historical_concentration_trend(
+        db,
+        reporter_iso=reporter,
+        start_year=start_year,
+        end_year=end_year,
+    )
+
+

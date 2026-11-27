@@ -1,34 +1,22 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import api from "../api/client";
 import {
   Info,
   Globe2,
-  TrendingUp,
   Scale,
-  Package,
   BrainCircuit,
   Database,
   ShieldCheck,
-  Calendar,
-  Layers,
   CheckCircle2,
   AlertTriangle,
   RefreshCw,
   Server,
   Code2,
-  Sparkles,
-  BarChart3,
-  FileText,
   Lock,
-  Cpu,
   SlidersHorizontal,
-  Mail,
-  FileSpreadsheet,
   GraduationCap,
   Award,
   Terminal,
-  Activity,
-  Check,
 } from "lucide-react";
 
 export const AboutPage = () => {
@@ -36,23 +24,33 @@ export const AboutPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchStats = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await api.get("/about/dataset-stats");
-      setStats(res.data);
-    } catch (err) {
-      console.error("Failed to load dataset stats:", err);
-      setError("Unable to load live system statistics. Please verify backend connectivity.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  const fetchStats = useCallback(() => {
+    let cancelled = false;
+    api
+      .get("/about/dataset-stats")
+      .then((res) => {
+        if (!cancelled) {
+          setStats(res.data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Failed to load dataset stats:", err);
+          setError("Unable to load live system statistics. Please verify backend connectivity.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    return fetchStats();
+  }, [fetchStats]);
 
   return (
     <div style={styles.container}>
@@ -97,8 +95,8 @@ export const AboutPage = () => {
           </div>
           <div style={styles.academicMetaItem}>
             <span style={styles.metaLabel}>Project Guide</span>
-            <span style={styles.metaValue}>Dr. P. M. Gavali</span>
-            <span style={styles.metaSub}>Associate Professor, Department of CSE</span>
+            <span style={styles.metaValue}>Prof. K. S. Kadam</span>
+            <span style={styles.metaSub}>Department of Computer Science & Engineering</span>
           </div>
           <div style={styles.academicMetaItem}>
             <span style={styles.metaLabel}>Head of Department</span>
@@ -107,8 +105,8 @@ export const AboutPage = () => {
           </div>
           <div style={styles.academicMetaItem}>
             <span style={styles.metaLabel}>Verification & Quality Status</span>
-            <span style={{ ...styles.metaValue, color: "#10b981" }}>168 / 168 Tests Passed</span>
-            <span style={styles.metaSub}>100% Pytest Coverage • 0 Regressions</span>
+            <span style={{ ...styles.metaValue, color: "#10b981" }}>Automated CI & Pytest Verified</span>
+            <span style={styles.metaSub}>Pipeline A + Pipeline B Isolated</span>
           </div>
         </div>
       </div>
@@ -155,35 +153,41 @@ export const AboutPage = () => {
         ) : stats ? (
           <div style={styles.statsGrid}>
             <div style={styles.statBox}>
-              <span style={styles.statLabel}>Total Verified Records</span>
+              <span style={styles.statLabel}>Pipeline A (Macro v2 + Bilateral)</span>
               <span style={styles.statValue}>
-                {stats.total_records?.toLocaleString() || "4,877"}
+                {(stats.v2_total_records || stats.total_records || 0).toLocaleString()}
               </span>
-              <span style={styles.statSub}>Indexed Comtrade Relational Tuples</span>
+              <span style={styles.statSub}>
+                Baseline W00: {stats.total_records?.toLocaleString() || 0} • Partners: {stats.bilateral_partner_count || 0}
+              </span>
             </div>
 
             <div style={styles.statBox}>
-              <span style={styles.statLabel}>Temporal Range</span>
+              <span style={styles.statLabel}>Pipeline B (12 HS-2 Chapters)</span>
+              <span style={styles.statValue}>
+                {(stats.product_chapter_records || 0).toLocaleString()} Rows
+              </span>
+              <span style={styles.statSub}>
+                {stats.hs2_chapter_count || 12} Active HS Chapters (Isolated)
+              </span>
+            </div>
+
+            <div style={styles.statBox}>
+              <span style={styles.statLabel}>Temporal & Country Scope</span>
               <span style={styles.statValue}>
                 {stats.year_range?.start_year} – {stats.year_range?.end_year}
               </span>
               <span style={styles.statSub}>
-                {stats.year_range?.end_year && stats.year_range?.start_year
-                  ? `${stats.year_range.end_year - stats.year_range.start_year + 1} Annual Periods Historical`
-                  : "Historical span"}
+                {stats.reporter_count} Sovereign Nations • {stats.flow_count} Flows
               </span>
             </div>
 
             <div style={styles.statBox}>
-              <span style={styles.statLabel}>Reporting Sovereign States</span>
-              <span style={styles.statValue}>{stats.reporter_count} Nations</span>
-              <span style={styles.statSub}>Global ISO-3 Country Coverage</span>
-            </div>
-
-            <div style={styles.statBox}>
-              <span style={styles.statLabel}>Trade Flow Dimensions</span>
-              <span style={styles.statValue}>{stats.flow_count} Directions</span>
-              <span style={styles.statSub}>Exports (FOB) & Imports (CIF)</span>
+              <span style={styles.statLabel}>Automation Scheduler</span>
+              <span style={styles.statValue}>
+                {stats.scheduler_enabled ? "Active" : "Standby"}
+              </span>
+              <span style={styles.statSub}>Sync, Briefings & Alert Engine</span>
             </div>
           </div>
         ) : null}
@@ -215,15 +219,15 @@ export const AboutPage = () => {
               </div>
               <div style={styles.objectiveItem}>
                 <CheckCircle2 size={16} color="#34d399" style={{ flexShrink: 0, marginTop: "2px" }} />
-                <span><strong>Multi-Model Forecasting Arena:</strong> 4-model side-by-side benchmarking (OLS, Random Forest, ARIMA Box-Jenkins, Holt-Winters ETS) with 2026–2030 projections.</span>
+                <span><strong>Multi-Model Forecasting Arena:</strong> 4-model aligned benchmarking (Ridge L2, Random Forest, ARIMA Box-Jenkins, Holt-Winters ETS) with 2026–2030 projections.</span>
               </div>
               <div style={styles.objectiveItem}>
                 <CheckCircle2 size={16} color="#34d399" style={{ flexShrink: 0, marginTop: "2px" }} />
-                <span><strong>Armington Policy Simulator:</strong> Counterfactual tariff shock simulator modeling price pass-through, demand contraction, and third-party trade diversion.</span>
+                <span><strong>Armington Policy Simulator & Commercial Toolkit:</strong> Counterfactual tariff simulator across TOTAL + 12 HS-2 chapters, Landed-Cost FTA calculator, and Saved Scenarios.</span>
               </div>
               <div style={styles.objectiveItem}>
                 <CheckCircle2 size={16} color="#34d399" style={{ flexShrink: 0, marginTop: "2px" }} />
-                <span><strong>Automated Executive Deliverables:</strong> Multi-page ReportLab PDF dossiers and styled OpenPyXL financial models compiled and downloadable in seconds.</span>
+                <span><strong>Automated Executive Deliverables & Grounded AI Copilot:</strong> Multi-page ReportLab PDF dossiers, XlsxWriter Excel models, and live engine-grounded conversational insights.</span>
               </div>
               <div style={styles.objectiveItem}>
                 <CheckCircle2 size={16} color="#34d399" style={{ flexShrink: 0, marginTop: "2px" }} />
@@ -246,10 +250,10 @@ export const AboutPage = () => {
 
             <div style={styles.modelCardsGrid}>
               <div style={styles.modelCard}>
-                <span style={styles.modelBadge}>OLS Trend Baseline</span>
-                <strong style={styles.modelName}>Linear Regression</strong>
+                <span style={styles.modelBadge}>Ridge L2 Regularized</span>
+                <strong style={styles.modelName}>Ridge Regression</strong>
                 <p style={styles.modelDesc}>
-                  Parametric model capturing multi-year autoregressive trends (`lag_1`, `lag_2`, `lag_3`) and deterministic linear progression.
+                  L2-regularized standardized trend model over leakage-free multi-year lags (`lag_1`, `lag_2`, `lag_3`), eliminating small-sample collinearity.
                 </p>
               </div>
 
@@ -299,7 +303,7 @@ export const AboutPage = () => {
                 <strong>AIC & BIC:</strong> Information criteria penalizing model complexity to favor parsimonious models.
               </div>
               <div style={styles.metricExplain}>
-                <strong>Low-Confidence Guard:</strong> Automatically alerts the user if test R² &lt; 0 compared to a simple historical mean.
+                <strong>Low-Confidence Guard:</strong> Automatically alerts the user whenever the winning model&apos;s Test MAE is worse than or equal to the Naive historical mean baseline MAE.
               </div>
               <div style={styles.metricExplain}>
                 <strong>95% Confidence Intervals:</strong> Compounding uncertainty bounds scaled across the multi-step horizon: ŷ ± 1.96 · std_err · √h.
@@ -466,7 +470,7 @@ export const AboutPage = () => {
                   <strong>Security & Automation</strong>
                 </div>
                 <span style={styles.archDesc}>
-                  Stateless <strong>JWT (HS256)</strong> authentication, <strong>Bcrypt</strong> password hashing, ReportLab PDF generators, OpenPyXL Excel models, and automated SMTP risk alerts.
+                  Revocable <strong>JWT (HS256 + JTI)</strong> authentication, <strong>Bcrypt</strong> password hashing, ReportLab PDF generators, XlsxWriter 5-tab Excel models, and automated SMTP risk alerts.
                 </span>
               </div>
             </div>
@@ -499,24 +503,24 @@ export const AboutPage = () => {
 
             <div style={styles.qaStatsGrid}>
               <div style={styles.qaBox}>
-                <span style={styles.qaValue}>168 / 168</span>
-                <span style={styles.qaLabel}>Passing Pytest Suites</span>
-                <span style={styles.qaSub}>100% Pass Rate across 18 modules</span>
+                <span style={styles.qaValue}>Pytest + Vitest</span>
+                <span style={styles.qaLabel}>Isolated Dual Test Suite</span>
+                <span style={styles.qaSub}>Full API, ML &amp; SPA Component Coverage</span>
               </div>
               <div style={styles.qaBox}>
-                <span style={styles.qaValue}>64.89s</span>
-                <span style={styles.qaLabel}>Full Suite Runtime</span>
-                <span style={styles.qaSub}>Deterministic in-memory isolation</span>
+                <span style={styles.qaValue}>0 Warnings</span>
+                <span style={styles.qaLabel}>Oxlint Static Hygiene</span>
+                <span style={styles.qaSub}>Clean React 19 Hooks &amp; Effects</span>
               </div>
               <div style={styles.qaBox}>
-                <span style={styles.qaValue}>2,539</span>
-                <span style={styles.qaLabel}>Frontend Modules</span>
-                <span style={styles.qaSub}>Clean Vite production compilation</span>
+                <span style={styles.qaValue}>Code-Split</span>
+                <span style={styles.qaLabel}>Vite 8 Production Build</span>
+                <span style={styles.qaSub}>Route-Lazy Chunks &amp; Vendor Splitting</span>
               </div>
               <div style={styles.qaBox}>
-                <span style={styles.qaValue}>0</span>
-                <span style={styles.qaLabel}>Regressions</span>
-                <span style={styles.qaSub}>Strict backward compatibility</span>
+                <span style={styles.qaValue}>Strict RBAC</span>
+                <span style={styles.qaLabel}>JTI Revocation &amp; Audit</span>
+                <span style={styles.qaSub}>Isolated Test DB &amp; .env Guards</span>
               </div>
             </div>
           </div>

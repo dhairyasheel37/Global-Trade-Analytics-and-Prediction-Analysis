@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
-import { Shield, Lock, User as UserIcon, AlertCircle, CheckCircle2 } from "lucide-react";
+import { useAuth } from "../context/useAuth";
+import { Shield, Lock, User as UserIcon, AlertCircle } from "lucide-react";
 
 export const LoginPage = () => {
   const [username, setUsername] = useState("");
@@ -47,12 +47,6 @@ export const LoginPage = () => {
     } else {
       setError(result.error);
     }
-  };
-
-  const fillCredentials = (demoUser, demoPass) => {
-    setUsername(demoUser);
-    setPassword(demoPass);
-    setError("");
   };
 
   return (

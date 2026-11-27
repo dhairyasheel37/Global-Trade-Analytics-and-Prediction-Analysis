@@ -2,15 +2,17 @@
 Scenario Simulator & Tariff Impact Engine ("What-If" Analysis).
 Implements econometric Armington elasticity models, domestic price pass-through,
 tariff revenue estimation, bilateral trade diversion, and trajectory projections.
+Uses strict Pipeline A (TradeRecordV2, product='TOTAL') for aggregate trade
+and strictly Pipeline B (ProductTradeRecord) for all 12 HS-2 commodity chapters.
 """
 from __future__ import annotations
 
-import math
-from typing import Dict, List, Any, Optional, Tuple
-from sqlalchemy.orm import Session
-from sqlalchemy import func, or_, and_
+from typing import Dict, List, Optional, Tuple
+from sqlalchemy.orm import Session, aliased
+from sqlalchemy import func, or_
 
-from app.models import TradeRecordV2, TradeRecord, Country, Product
+from app.models import TradeRecordV2, ProductTradeRecord, Country, Product
+from app.services.product_comtrade_client import VALID_HS2_CODES
 from app.schemas import (
     SimulationRequest,
     SimulationResult,
@@ -23,8 +25,10 @@ from app.schemas import (
     PresetScenario,
     SectorElasticityItem,
 )
-from app.utils.logger import logger
 
+ReporterCountry = aliased(Country, name="sim_reporter_country")
+PartnerCountry = aliased(Country, name="sim_partner_country")
+ProductEntity = aliased(Product, name="sim_product_entity")
 
 SECTOR_ELASTICITIES: Dict[str, SectorElasticityItem] = {
     "TOTAL": SectorElasticityItem(
@@ -34,12 +38,68 @@ SECTOR_ELASTICITIES: Dict[str, SectorElasticityItem] = {
         substitution_elasticity=3.0,
         category_description="Aggregate macroeconomic merchandise trade flow across all sectors.",
     ),
+    "10": SectorElasticityItem(
+        product_code="10",
+        product_name="Cereals",
+        default_elasticity=-0.55,
+        substitution_elasticity=2.4,
+        category_description="Essential agricultural food-security staple commodities; low short-run price elasticity.",
+    ),
+    "27": SectorElasticityItem(
+        product_code="27",
+        product_name="Mineral Fuels and Oils",
+        default_elasticity=-0.45,
+        substitution_elasticity=1.6,
+        category_description="Crude petroleum, natural gas, and refined fuels; highly inelastic strategic demand.",
+    ),
+    "29": SectorElasticityItem(
+        product_code="29",
+        product_name="Organic Chemicals",
+        default_elasticity=-0.95,
+        substitution_elasticity=2.8,
+        category_description="Industrial intermediate chemical feedstocks with moderate global substitution.",
+    ),
     "30": SectorElasticityItem(
         product_code="30",
         product_name="Pharmaceutical Products",
         default_elasticity=-0.65,
         substitution_elasticity=1.8,
         category_description="Essential healthcare and pharmaceutical goods; inelastic consumer demand.",
+    ),
+    "39": SectorElasticityItem(
+        product_code="39",
+        product_name="Plastics and Articles Thereof",
+        default_elasticity=-1.15,
+        substitution_elasticity=3.1,
+        category_description="Industrial polymers, packaging resins, and manufactured plastics.",
+    ),
+    "61": SectorElasticityItem(
+        product_code="61",
+        product_name="Knitted Apparel",
+        default_elasticity=-1.60,
+        substitution_elasticity=4.5,
+        category_description="Consumer textile garments; highly price-sensitive with easy third-country sourcing.",
+    ),
+    "62": SectorElasticityItem(
+        product_code="62",
+        product_name="Woven Apparel",
+        default_elasticity=-1.55,
+        substitution_elasticity=4.3,
+        category_description="Tailored garments and woven apparel; high import substitution responsiveness.",
+    ),
+    "71": SectorElasticityItem(
+        product_code="71",
+        product_name="Precious Metals and Stones",
+        default_elasticity=-1.10,
+        substitution_elasticity=2.9,
+        category_description="Bullion, diamonds, and luxury jewelry sensitive to arbitrage and duties.",
+    ),
+    "72": SectorElasticityItem(
+        product_code="72",
+        product_name="Iron and Steel",
+        default_elasticity=-1.25,
+        substitution_elasticity=3.3,
+        category_description="Heavy industrial metals highly reactive to anti-dumping and safeguard tariffs.",
     ),
     "84": SectorElasticityItem(
         product_code="84",
@@ -140,39 +200,60 @@ class ScenarioSimulationEngine:
             .first()
         )
 
-    def _resolve_product(self, db: Session, code: str) -> Optional[Product]:
-        clean = code.strip().upper()
-        return db.query(Product).filter(Product.product_code == clean).first()
+    def _is_hs2_product(self, prod_code: str) -> bool:
+        return prod_code != "TOTAL" and prod_code in VALID_HS2_CODES
 
     def get_baseline_trade(
         self,
         db: Session,
-        reporter_id: int,
-        partner_id: Optional[int],
-        product_id: Optional[int],
+        reporter_iso: str,
+        partner_iso: str,
+        prod_code: str,
         year: int,
     ) -> Tuple[float, float]:
         """
-        Retrieves baseline imports (M) and exports (X) in USD for specified entities and year.
-        Returns (imports, exports).
+        Retrieves baseline imports (M) and exports (X) in USD.
+        - If prod_code == 'TOTAL': strictly queries TradeRecordV2 (Pipeline A) with product='TOTAL'.
+        - If prod_code in HS-2 chapters: strictly queries ProductTradeRecord (Pipeline B).
         """
-        # Query v2 schema first
-        q = (
-            db.query(
-                TradeRecordV2.flow_code,
-                func.sum(TradeRecordV2.primary_value).label("total_val"),
+        if self._is_hs2_product(prod_code):
+            q = (
+                db.query(
+                    ProductTradeRecord.flow_code,
+                    func.sum(ProductTradeRecord.trade_value_usd).label("total_val"),
+                )
+                .filter(
+                    ProductTradeRecord.reporter_iso == reporter_iso,
+                    ProductTradeRecord.commodity_code == prod_code,
+                    ProductTradeRecord.year == year,
+                )
             )
-            .filter(
-                TradeRecordV2.reporter_id == reporter_id,
-                TradeRecordV2.year == year,
+            if partner_iso == "W00":
+                q = q.filter(ProductTradeRecord.is_world_partner == True)
+            else:
+                q = q.filter(
+                    ProductTradeRecord.partner_iso == partner_iso,
+                    ProductTradeRecord.is_world_partner == False,
+                )
+            rows = q.group_by(ProductTradeRecord.flow_code).all()
+        else:
+            q = (
+                db.query(
+                    TradeRecordV2.flow_code,
+                    func.sum(TradeRecordV2.primary_value).label("total_val"),
+                )
+                .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+                .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
+                .join(ProductEntity, TradeRecordV2.product_id == ProductEntity.product_id)
+                .filter(
+                    ReporterCountry.iso_code == reporter_iso,
+                    PartnerCountry.iso_code == partner_iso,
+                    ProductEntity.product_code == "TOTAL",
+                    TradeRecordV2.year == year,
+                )
             )
-        )
-        if partner_id is not None:
-            q = q.filter(TradeRecordV2.partner_id == partner_id)
-        if product_id is not None:
-            q = q.filter(TradeRecordV2.product_id == product_id)
+            rows = q.group_by(TradeRecordV2.flow_code).all()
 
-        rows = q.group_by(TradeRecordV2.flow_code).all()
         imports = 0.0
         exports = 0.0
         for flow_code, val in rows:
@@ -180,125 +261,119 @@ class ScenarioSimulationEngine:
                 imports = float(val or 0.0)
             elif flow_code == "X":
                 exports = float(val or 0.0)
-
-        # Fallback to legacy trade_records if v2 has 0 and macro TOTAL
-        if imports == 0.0 and exports == 0.0:
-            rep_country = db.query(Country).filter(Country.country_id == reporter_id).first()
-            if rep_country:
-                q_leg = (
-                    db.query(
-                        TradeRecord.flowCode,
-                        func.sum(TradeRecord.primaryValue).label("total_val"),
-                    )
-                    .filter(
-                        TradeRecord.reporterISO == rep_country.iso_code,
-                        TradeRecord.refYear == year,
-                        TradeRecord.cmdCode == "TOTAL",
-                    )
-                )
-                if partner_id is not None:
-                    part_country = db.query(Country).filter(Country.country_id == partner_id).first()
-                    if part_country:
-                        q_leg = q_leg.filter(TradeRecord.partnerISO == part_country.iso_code)
-                for f_code, v in q_leg.group_by(TradeRecord.flowCode).all():
-                    if f_code == "M":
-                        imports = float(v or 0.0)
-                    elif f_code == "X":
-                        exports = float(v or 0.0)
-
         return imports, exports
 
     def get_historical_series(
         self,
         db: Session,
-        reporter_id: int,
-        partner_id: Optional[int],
-        product_id: Optional[int],
+        reporter_iso: str,
+        partner_iso: str,
+        prod_code: str,
         start_year: int = 2018,
         end_year: int = 2023,
     ) -> List[Tuple[int, float]]:
-        """
-        Retrieves historical import values for trajectory baseline projection.
-        """
-        q = (
-            db.query(
-                TradeRecordV2.year,
-                func.sum(TradeRecordV2.primary_value).label("val"),
-            )
-            .filter(
-                TradeRecordV2.reporter_id == reporter_id,
-                TradeRecordV2.flow_code == "M",
-                TradeRecordV2.year.between(start_year, end_year),
-            )
-        )
-        if partner_id is not None:
-            q = q.filter(TradeRecordV2.partner_id == partner_id)
-        if product_id is not None:
-            q = q.filter(TradeRecordV2.product_id == product_id)
-
-        rows = q.group_by(TradeRecordV2.year).order_by(TradeRecordV2.year).all()
-        series = {r[0]: float(r[1] or 0.0) for r in rows}
-
-        # Check if legacy table has data if series is empty
-        if not any(series.values()):
-            rep_country = db.query(Country).filter(Country.country_id == reporter_id).first()
-            if rep_country:
-                q_leg = (
-                    db.query(
-                        TradeRecord.refYear,
-                        func.sum(TradeRecord.primaryValue),
-                    )
-                    .filter(
-                        TradeRecord.reporterISO == rep_country.iso_code,
-                        TradeRecord.flowCode == "M",
-                        TradeRecord.cmdCode == "TOTAL",
-                        TradeRecord.refYear.between(start_year, end_year),
-                    )
+        """Retrieves historical import values for trajectory baseline projection."""
+        if self._is_hs2_product(prod_code):
+            q = (
+                db.query(
+                    ProductTradeRecord.year,
+                    func.sum(ProductTradeRecord.trade_value_usd).label("val"),
                 )
-                if partner_id is not None:
-                    part_country = db.query(Country).filter(Country.country_id == partner_id).first()
-                    if part_country:
-                        q_leg = q_leg.filter(TradeRecord.partnerISO == part_country.iso_code)
-                for y, val in q_leg.group_by(TradeRecord.refYear).all():
-                    series[y] = float(val or 0.0)
+                .filter(
+                    ProductTradeRecord.reporter_iso == reporter_iso,
+                    ProductTradeRecord.commodity_code == prod_code,
+                    ProductTradeRecord.flow_code == "M",
+                    ProductTradeRecord.year.between(start_year, end_year),
+                )
+            )
+            if partner_iso == "W00":
+                q = q.filter(ProductTradeRecord.is_world_partner == True)
+            else:
+                q = q.filter(
+                    ProductTradeRecord.partner_iso == partner_iso,
+                    ProductTradeRecord.is_world_partner == False,
+                )
+            rows = q.group_by(ProductTradeRecord.year).order_by(ProductTradeRecord.year).all()
+        else:
+            q = (
+                db.query(
+                    TradeRecordV2.year,
+                    func.sum(TradeRecordV2.primary_value).label("val"),
+                )
+                .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+                .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
+                .join(ProductEntity, TradeRecordV2.product_id == ProductEntity.product_id)
+                .filter(
+                    ReporterCountry.iso_code == reporter_iso,
+                    PartnerCountry.iso_code == partner_iso,
+                    ProductEntity.product_code == "TOTAL",
+                    TradeRecordV2.flow_code == "M",
+                    TradeRecordV2.year.between(start_year, end_year),
+                )
+            )
+            rows = q.group_by(TradeRecordV2.year).order_by(TradeRecordV2.year).all()
 
-        # Format full range
+        series = {r[0]: float(r[1] or 0.0) for r in rows}
         return [(y, series.get(y, 0.0)) for y in range(start_year, end_year + 1)]
 
     def get_top_alternative_exporters(
         self,
         db: Session,
-        importer_id: int,
-        target_partner_id: Optional[int],
-        product_id: Optional[int],
+        importer_iso: str,
+        target_partner_iso: str,
+        prod_code: str,
         year: int,
         limit: int = 4,
     ) -> List[Tuple[str, str, float]]:
-        """
-        Identifies top alternative suppliers of this commodity to the importer.
-        Returns list of (partner_iso, partner_name, baseline_imports).
-        """
+        """Identifies top alternative suppliers of this commodity to the importer."""
+        if self._is_hs2_product(prod_code):
+            q = (
+                db.query(
+                    ProductTradeRecord.partner_iso,
+                    ProductTradeRecord.partner_name,
+                    func.sum(ProductTradeRecord.trade_value_usd).label("imp_val"),
+                )
+                .filter(
+                    ProductTradeRecord.reporter_iso == importer_iso,
+                    ProductTradeRecord.commodity_code == prod_code,
+                    ProductTradeRecord.flow_code == "M",
+                    ProductTradeRecord.year == year,
+                    ProductTradeRecord.is_world_partner == False,
+                    ProductTradeRecord.partner_iso != "W00",
+                )
+            )
+            if target_partner_iso != "W00":
+                q = q.filter(ProductTradeRecord.partner_iso != target_partner_iso)
+            rows = (
+                q.group_by(ProductTradeRecord.partner_iso, ProductTradeRecord.partner_name)
+                .order_by(func.sum(ProductTradeRecord.trade_value_usd).desc())
+                .limit(limit)
+                .all()
+            )
+            return [(str(r[0]), str(r[1]), float(r[2] or 0.0)) for r in rows]
+
         q = (
             db.query(
-                Country.iso_code,
-                Country.country_name,
+                PartnerCountry.iso_code,
+                PartnerCountry.country_name,
                 func.sum(TradeRecordV2.primary_value).label("imp_val"),
             )
-            .join(Country, Country.country_id == TradeRecordV2.partner_id)
+            .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
+            .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
+            .join(ProductEntity, TradeRecordV2.product_id == ProductEntity.product_id)
             .filter(
-                TradeRecordV2.reporter_id == importer_id,
+                ReporterCountry.iso_code == importer_iso,
+                ProductEntity.product_code == "TOTAL",
                 TradeRecordV2.flow_code == "M",
                 TradeRecordV2.year == year,
-                Country.iso_code != "W00",
+                PartnerCountry.iso_code != "W00",
             )
         )
-        if target_partner_id is not None:
-            q = q.filter(TradeRecordV2.partner_id != target_partner_id)
-        if product_id is not None:
-            q = q.filter(TradeRecordV2.product_id == product_id)
+        if target_partner_iso != "W00":
+            q = q.filter(PartnerCountry.iso_code != target_partner_iso)
 
         rows = (
-            q.group_by(Country.iso_code, Country.country_name)
+            q.group_by(PartnerCountry.iso_code, PartnerCountry.country_name)
             .order_by(func.sum(TradeRecordV2.primary_value).desc())
             .limit(limit)
             .all()
@@ -306,48 +381,40 @@ class ScenarioSimulationEngine:
         return [(str(r[0]), str(r[1]), float(r[2] or 0.0)) for r in rows]
 
     def run_simulation(self, db: Session, req: SimulationRequest) -> SimulationResult:
-        """
-        Executes an econometric what-if policy simulation.
-        """
-        # 1. Resolve Reporter Country
+        """Executes an econometric what-if policy simulation."""
         rep_country = self._resolve_country(db, req.reporter_iso)
         if not rep_country:
             rep_country = Country(iso_code=req.reporter_iso.upper(), country_name=req.reporter_iso.upper())
 
-        # 2. Resolve Partner Country
         part_iso = req.partner_iso.strip().upper() if req.partner_iso else "W00"
         part_country = self._resolve_country(db, part_iso) if part_iso != "W00" else None
-        partner_id = part_country.country_id if part_country else None
         partner_name = part_country.country_name if part_country else "World (All Partners)"
 
-        # 3. Resolve Product Classification
         prod_code = req.product_code.strip().upper() if req.product_code else "TOTAL"
-        product_obj = self._resolve_product(db, prod_code)
-        product_id = product_obj.product_id if product_obj else None
         product_name = (
-            SECTOR_ELASTICITIES.get(prod_code, SECTOR_ELASTICITIES["TOTAL"]).product_name
+            SECTOR_ELASTICITIES[prod_code].product_name
             if prod_code in SECTOR_ELASTICITIES
-            else (product_obj.product_name if product_obj else f"Commodity {prod_code}")
+            else VALID_HS2_CODES.get(prod_code, f"Commodity {prod_code}")
         )
 
-        # 4. Resolve Baseline Year & Metrics
         baseline_year = req.baseline_year or 2023
         base_imports, base_exports = self.get_baseline_trade(
             db=db,
-            reporter_id=rep_country.country_id,
-            partner_id=partner_id,
-            product_id=product_id,
+            reporter_iso=rep_country.iso_code,
+            partner_iso=part_iso,
+            prod_code=prod_code,
             year=baseline_year,
         )
 
-        # In case baseline has 0 recorded (e.g. year not populated), fallback to latest non-zero year
         if base_imports == 0.0 and base_exports == 0.0:
-            for fallback_y in [2022, 2021, 2020]:
+            for fallback_y in [2024, 2022, 2021, 2020]:
+                if fallback_y == baseline_year:
+                    continue
                 fb_m, fb_x = self.get_baseline_trade(
                     db=db,
-                    reporter_id=rep_country.country_id,
-                    partner_id=partner_id,
-                    product_id=product_id,
+                    reporter_iso=rep_country.iso_code,
+                    partner_iso=part_iso,
+                    prod_code=prod_code,
                     year=fallback_y,
                 )
                 if fb_m > 0 or fb_x > 0:
@@ -358,23 +425,13 @@ class ScenarioSimulationEngine:
         base_trade_balance = base_exports - base_imports
         base_total_trade = base_exports + base_imports
 
-        # 5. Resolve Elasticity & Multipliers
         default_sector = SECTOR_ELASTICITIES.get(prod_code, SECTOR_ELASTICITIES["TOTAL"])
-        elasticity = (
-            req.price_elasticity
-            if req.price_elasticity is not None
-            else default_sector.default_elasticity
-        )
-        # Ensure elasticity is strictly negative for standard downward sloping demand
+        elasticity = req.price_elasticity if req.price_elasticity is not None else default_sector.default_elasticity
         effective_elasticity = -abs(elasticity)
 
         tau = req.tariff_pct / 100.0
         delta_demand = req.demand_shock_pct / 100.0
 
-        # 6. Compute Post-Shock Import Volume
-        # Armington elasticity: %Delta Q = epsilon * tau
-        # For non-negative tariffs: V_sim = V_base * max(0.01, (1 + tau)^epsilon) * (1 + delta_demand)
-        # For negative tariffs (liberalization): V_sim = V_base * (1 + |tau| * |epsilon|) * (1 + delta_demand)
         if tau >= 0.0:
             price_factor = max(0.01, (1.0 + tau) ** effective_elasticity)
         else:
@@ -383,34 +440,27 @@ class ScenarioSimulationEngine:
         demand_factor = max(0.05, 1.0 + delta_demand)
         sim_imports = max(0.0, base_imports * price_factor * demand_factor)
 
-        # Import deltas
         import_delta_val = sim_imports - base_imports
         import_delta_pct = ((sim_imports / base_imports) - 1.0) * 100.0 if base_imports > 0 else 0.0
 
-        # Export adjustments (exports contract/expand with global demand shock)
         sim_exports = max(0.0, base_exports * demand_factor)
         export_delta_val = sim_exports - base_exports
         export_delta_pct = delta_demand * 100.0 if base_exports > 0 else 0.0
 
-        # Trade balance shifts
         sim_trade_balance = sim_exports - sim_imports
         trade_balance_delta = sim_trade_balance - base_trade_balance
 
-        # Tariff Revenue
-        # TR = tau * V_simulated (tariffs only generate revenue if tau > 0)
         annual_tariff_rev = max(0.0, tau * sim_imports) if tau > 0.0 else 0.0
 
-        # Lost volume and diversion
         trade_lost = max(0.0, base_imports - sim_imports)
         diversion_rate = max(0.0, min(1.0, req.diversion_rate))
         total_diverted = trade_lost * diversion_rate
 
-        # 7. Compute Trade Diversion to Alternative Partners
         top_alts = self.get_top_alternative_exporters(
             db=db,
-            importer_id=rep_country.country_id,
-            target_partner_id=partner_id,
-            product_id=product_id,
+            importer_iso=rep_country.iso_code,
+            target_partner_iso=part_iso,
+            prod_code=prod_code,
             year=baseline_year,
             limit=4,
         )
@@ -431,22 +481,19 @@ class ScenarioSimulationEngine:
                     )
                 )
 
-        # 8. Multi-Year Trajectory (Historical + Projections)
         hist_series = self.get_historical_series(
             db=db,
-            reporter_id=rep_country.country_id,
-            partner_id=partner_id,
-            product_id=product_id,
+            reporter_iso=rep_country.iso_code,
+            partner_iso=part_iso,
+            prod_code=prod_code,
             start_year=2018,
             end_year=baseline_year,
         )
 
-        # Compute historical CAGR for forward trend
-        cagr = 0.02  # default 2% growth
+        cagr = 0.02
         if len(hist_series) >= 2 and hist_series[0][1] > 0 and hist_series[-1][1] > 0:
             n_years = len(hist_series) - 1
             observed_cagr = (hist_series[-1][1] / hist_series[0][1]) ** (1.0 / n_years) - 1.0
-            # Bound CAGR within sane limits [-0.05, 0.08]
             cagr = max(-0.05, min(0.08, observed_cagr))
 
         trajectory: List[TrajectoryPoint] = []
@@ -462,15 +509,11 @@ class ScenarioSimulationEngine:
                 )
             )
 
-        # Forward projection points
         horizon = max(1, min(5, req.projection_horizon_years))
-        last_base = base_imports
-        last_sim = sim_imports
         for step in range(1, horizon + 1):
             proj_year = baseline_year + step
-            proj_base = last_base * ((1.0 + cagr) ** step)
-            # Simulated trajectory continues with compounding growth on top of the shifted base
-            proj_sim = last_sim * ((1.0 + cagr) ** step)
+            proj_base = base_imports * ((1.0 + cagr) ** step)
+            proj_sim = sim_imports * ((1.0 + cagr) ** step)
             proj_rev = max(0.0, tau * proj_sim) if tau > 0 else 0.0
             trajectory.append(
                 TrajectoryPoint(
@@ -483,7 +526,6 @@ class ScenarioSimulationEngine:
                 )
             )
 
-        # 9. Sensitivity Curve (Tariff vs. Revenue & Volume)
         sensitivity_curve: List[SensitivityPoint] = []
         test_tariffs = [0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0]
         for t_pct in test_tariffs:
@@ -501,31 +543,21 @@ class ScenarioSimulationEngine:
                 )
             )
 
-        # 10. Automated Policy Executive Briefing
-        headline = (
-            f"Simulation: {req.reporter_iso} Imposes {req.tariff_pct:+.1f}% Tariff on "
-            f"{part_iso} for {product_name}"
-        )
+        headline = f"Simulation: {req.reporter_iso} Imposes {req.tariff_pct:+.1f}% Tariff on {part_iso} for {product_name}"
         if req.tariff_pct > 0:
             consumer_impact = (
                 f"Domestic import prices for {product_name} will experience upward pressure of approximately "
                 f"+{req.tariff_pct:.1f}%, assuming 100% statutory tariff pass-through to domestic market prices."
             )
             balance_action = "improving bilateral trade balance by" if trade_balance_delta >= 0 else "shifting bilateral trade balance by"
-            rev_assessment = (
-                f"Projected customs duty yield reaches ${annual_tariff_rev:,.0f} annually, "
-                f"{balance_action} ${abs(trade_balance_delta):,.0f}."
-            )
+            rev_assessment = f"Projected customs duty yield reaches ${annual_tariff_rev:,.0f} annually, {balance_action} ${abs(trade_balance_delta):,.0f}."
         elif req.tariff_pct < 0:
             consumer_impact = (
                 f"Bilateral tariff reduction of {abs(req.tariff_pct):.1f}% reduces import costs, "
                 f"stimulating a +{abs(import_delta_pct):.1f}% volume expansion (assuming 100% tariff pass-through)."
             )
             balance_action = "improving bilateral trade balance by" if trade_balance_delta >= 0 else "shifting bilateral trade balance by"
-            rev_assessment = (
-                f"Tariff cut foregoes customs revenue to prioritize trade facilitation and consumer welfare, "
-                f"{balance_action} ${abs(trade_balance_delta):,.0f}."
-            )
+            rev_assessment = f"Tariff cut foregoes customs revenue to prioritize trade facilitation and consumer welfare, {balance_action} ${abs(trade_balance_delta):,.0f}."
         else:
             consumer_impact = f"Zero tariff change applied. Demand shifts drive an overall {import_delta_pct:+.1f}% change."
             rev_assessment = "No additional customs duties generated."
@@ -591,5 +623,4 @@ class ScenarioSimulationEngine:
         )
 
 
-# Global singleton instance
 simulation_engine = ScenarioSimulationEngine()

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   FileText,
   Printer,
@@ -12,15 +13,10 @@ import {
   Package,
   BrainCircuit,
   AlertTriangle,
-  CheckCircle2,
   AlertCircle,
-  Calendar,
   DollarSign,
   Info,
-  Sparkles,
-  ArrowRight,
   FileSpreadsheet,
-  Download,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -34,17 +30,7 @@ import {
   Legend,
 } from "recharts";
 
-// Currency formatter
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const ReportsPage = () => {
   // Filter options loaded from server
@@ -117,16 +103,33 @@ export const ReportsPage = () => {
     ]
   );
 
-  // Generate an initial default global report on load
+  // Generate an initial default global report on load cleanly
   useEffect(() => {
-    handleGenerateReport({
-      reporter: null,
-      flow: null,
-      start_year: null,
-      end_year: null,
-      include_prediction: false,
-      forecast_years: 3,
-    });
+    let cancelled = false;
+    api
+      .post("/reports/generate", {
+        reporter: null,
+        flow: null,
+        start_year: null,
+        end_year: null,
+        include_prediction: false,
+        forecast_years: 3,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setReportData(res.data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Report generation error:", err);
+          setError(err.response?.data?.detail || "Failed to generate initial report.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 3. Export to PDF handler

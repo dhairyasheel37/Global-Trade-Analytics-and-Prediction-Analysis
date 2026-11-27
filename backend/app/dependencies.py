@@ -5,7 +5,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import User, RevokedToken
 from app.utils.auth import decode_access_token
 from app.utils.logger import logger
 
@@ -58,6 +58,22 @@ def get_current_user(
             detail="User associated with token no longer exists.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if getattr(user, "is_active", True) is False:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is deactivated.",
+        )
+
+    jti = payload.get("jti")
+    if jti:
+        revoked = db.query(RevokedToken.id).filter(RevokedToken.jti == jti).first()
+        if revoked:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked. Please log in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
     return user
 

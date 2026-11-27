@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict, Union
+from typing import Optional, List, Dict, Union, Any
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -8,6 +8,9 @@ class HealthResponse(BaseModel):
     timestamp: datetime
     database: str
     total_records: int
+    v2_records: int = 0
+    product_records: int = 0
+    scheduler_enabled: bool = False
 
 # --- Auth & User Schemas ---
 class LoginRequest(BaseModel):
@@ -20,6 +23,7 @@ class UserResponse(BaseModel):
     id: int
     username: str
     role: str
+    is_active: bool = True
     createdAt: Optional[Union[datetime, str]] = None
 
 class TokenResponse(BaseModel):
@@ -514,6 +518,8 @@ class ReportResponse(BaseModel):
     product_profile: Optional[ProductProfileResponse] = None
     prediction: Optional[PredictionResponse] = None
     yearly_trend: Optional[List[YearlyImportExportData]] = None
+    concentration_risk: Optional[Dict[str, Any]] = None
+    hs2_breakdown: Optional[List[Dict[str, Any]]] = None
 
 
 # --- Phase 11: About Project Schemas ---
@@ -530,6 +536,11 @@ class AboutDatasetStatsResponse(BaseModel):
     flow_count: int
     product_count: int
     partner_count: int
+    v2_total_records: int = 0
+    product_chapter_records: int = 0
+    hs2_chapter_count: int = 0
+    bilateral_partner_count: int = 0
+    scheduler_enabled: bool = False
 
 
 # --- Country Comparison Schemas ---
@@ -711,15 +722,15 @@ class BilateralMatrixResponse(BaseModel):
 # --- Scenario Simulator & Tariff Impact Engine Schemas ---
 
 class SimulationRequest(BaseModel):
-    reporter_iso: str = "USA"
-    partner_iso: Optional[str] = "CHN"  # specific partner ISO, "W00" or None for all/world
-    product_code: str = "TOTAL"         # "TOTAL", "85", "84", "30", "87"
-    tariff_pct: float = 15.0            # e.g., 15.0 for +15% tariff
-    demand_shock_pct: float = 0.0       # e.g., -10.0 for -10% demand contraction
-    price_elasticity: Optional[float] = None  # user override or None for sector default
-    diversion_rate: float = 0.40        # fraction of lost imports diverted to alternative suppliers (0.0 to 1.0)
-    baseline_year: Optional[int] = None # baseline reference year, defaults to latest available (e.g. 2023)
-    projection_horizon_years: int = 4   # 1 to 5 years forward projection
+    reporter_iso: str = Field(default="USA", min_length=2, max_length=10)
+    partner_iso: Optional[str] = Field(default="CHN", max_length=10)  # specific partner ISO, "W00" or None for all/world
+    product_code: str = Field(default="TOTAL", min_length=1, max_length=10)  # "TOTAL" or any of the 12 HS-2 chapters
+    tariff_pct: float = Field(default=15.0, ge=-50.0, le=200.0)        # ad-valorem tariff shift (%)
+    demand_shock_pct: float = Field(default=0.0, ge=-90.0, le=200.0)   # macro demand shift (%)
+    price_elasticity: Optional[float] = Field(default=None, ge=-10.0, le=-0.05)  # user override or None for sector default
+    diversion_rate: float = Field(default=0.40, ge=0.0, le=1.0)        # fraction of lost imports diverted to alternative suppliers (0.0 to 1.0)
+    baseline_year: Optional[int] = Field(default=None, ge=2014, le=2025)  # baseline reference year, defaults to 2023 or latest available
+    projection_horizon_years: int = Field(default=4, ge=1, le=5)       # 1 to 5 years forward projection
 
 
 class SimulationBaselineMetrics(BaseModel):
@@ -964,6 +975,149 @@ class SmtpConfigUpdate(BaseModel):
         if len(no_spaces) == 16:
             return no_spaces
         return v
+
+
+# --- P3: Grounded AI Trade Copilot & Commercial Toolkit Schemas ---
+class CopilotMessageRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=1000)
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=20)
+
+
+class CopilotCitation(BaseModel):
+    source_engine: str
+    pipeline: str
+    summary: str
+    data_provenance: str
+
+
+class CopilotMessageResponse(BaseModel):
+    question: str
+    detected_intent: str
+    detected_entities: Dict[str, Union[bool, str, float, int, List[str], None]]
+    answer_markdown: str
+    citations: List[CopilotCitation]
+    suggested_followups: List[str]
+
+
+class LandedCostRequest(BaseModel):
+    reporter_iso: str = Field(default="USA", min_length=2, max_length=10)
+    partner_iso: str = Field(default="CHN", min_length=2, max_length=10)
+    product_code: str = Field(default="85", min_length=1, max_length=10)
+    fob_value_usd: float = Field(..., gt=0.0, le=1e12)
+    quantity: float = Field(default=1000.0, gt=0.0, le=1e12)
+    freight_pct: float = Field(default=5.0, ge=0.0, le=100.0)
+    insurance_pct: float = Field(default=1.0, ge=0.0, le=25.0)
+    mfn_tariff_pct: float = Field(default=15.0, ge=0.0, le=200.0)
+    preferential_tariff_pct: float = Field(default=0.0, ge=0.0, le=200.0)
+    vat_gst_pct: float = Field(default=18.0, ge=0.0, le=50.0)
+    fx_shock_pct: float = Field(default=0.0, ge=-50.0, le=100.0)
+
+
+class LandedCostResponse(BaseModel):
+    reporter_iso: str
+    partner_iso: str
+    product_code: str
+    product_name: str
+    fob_value_usd: float
+    freight_usd: float
+    insurance_usd: float
+    cif_value_usd: float
+    mfn_duty_usd: float
+    preferential_duty_usd: float
+    duty_savings_usd: float
+    mfn_vat_usd: float
+    preferential_vat_usd: float
+    total_landed_cost_mfn_usd: float
+    total_landed_cost_pref_usd: float
+    net_savings_with_fta_usd: float
+    effective_tax_burden_pct: float
+    unit_landed_cost_mfn: float
+    unit_landed_cost_pref: float
+    fx_adjusted_landed_cost_mfn: float
+    historical_corridor_imports_usd: float
+    corridor_data_provenance: str
+
+
+# --- Enterprise Auth, Admin & Analyst Workspace Schemas ---
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class AdminUserCreate(BaseModel):
+    username: str = Field(..., min_length=3, max_length=50)
+    password: str = Field(..., min_length=8, max_length=128)
+    role: str = Field(default="USER", pattern="^(USER|ADMIN)$")
+
+
+class AdminUserUpdate(BaseModel):
+    role: Optional[str] = Field(default=None, pattern="^(USER|ADMIN)$")
+    is_active: Optional[bool] = None
+
+
+class AuditLogItem(BaseModel):
+    id: int
+    actor_username: str
+    action: str
+    target: Optional[str] = None
+    details: Optional[str] = None
+    ip_address: Optional[str] = None
+    created_at: str
+
+
+class SavedScenarioCreate(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    reporter_iso: str = Field(..., min_length=2, max_length=10)
+    partner_iso: str = Field(..., min_length=2, max_length=10)
+    product_code: str = Field(..., min_length=1, max_length=10)
+    tariff_pct: float = Field(..., ge=-30.0, le=75.0)
+    demand_shock_pct: float = Field(default=0.0, ge=-50.0, le=50.0)
+    custom_elasticity: Optional[float] = Field(default=None, ge=-5.0, le=-0.05)
+    baseline_year: Optional[int] = None
+    baseline_imports_usd: Optional[float] = None
+    simulated_imports_usd: Optional[float] = None
+    annual_tariff_revenue_usd: Optional[float] = None
+    notes: Optional[str] = Field(default=None, max_length=400)
+
+
+class SavedScenarioResponse(BaseModel):
+    id: int
+    username: str
+    name: str
+    reporter_iso: str
+    partner_iso: str
+    product_code: str
+    tariff_pct: float
+    demand_shock_pct: float
+    custom_elasticity: Optional[float] = None
+    baseline_year: Optional[int] = None
+    baseline_imports_usd: Optional[float] = None
+    simulated_imports_usd: Optional[float] = None
+    annual_tariff_revenue_usd: Optional[float] = None
+    notes: Optional[str] = None
+    created_at: Optional[str] = None
+
+
+class WatchlistItemCreate(BaseModel):
+    item_type: str = Field(default="COUNTRY", pattern="^(COUNTRY|CORRIDOR)$")
+    reporter_iso: str = Field(..., min_length=2, max_length=10)
+    partner_iso: Optional[str] = Field(default=None, max_length=10)
+    product_code: Optional[str] = Field(default="TOTAL", max_length=10)
+    label: str = Field(..., min_length=2, max_length=120)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class WatchlistItemResponse(BaseModel):
+    id: int
+    username: str
+    item_type: str
+    reporter_iso: str
+    partner_iso: Optional[str] = None
+    product_code: Optional[str] = None
+    label: str
+    notes: Optional[str] = None
+    created_at: Optional[str] = None
+
 
 
 

@@ -274,8 +274,8 @@ class TestOutboxAndDownloads:
         assert dl_res.headers["content-type"] == "application/pdf"
         assert len(dl_res.content) > 1000  # Non-empty PDF
 
-    def test_smtp_config_endpoints(self, trader_headers):
-        # 1. GET smtp-config
+    def test_smtp_config_endpoints(self, trader_headers, admin_headers):
+        # 1. GET smtp-config (allowed for authenticated users)
         get_res = client.get("/api/alerts/smtp-config", headers=trader_headers)
         assert get_res.status_code == 200
         cfg = get_res.json()
@@ -283,10 +283,28 @@ class TestOutboxAndDownloads:
         assert "mode" in cfg
         assert "port" in cfg
 
-        # 2. POST smtp-config (update config)
-        post_res = client.post(
+        # 2. Non-admin USER must be rejected (403) when attempting to mutate or probe SMTP config
+        forbidden_post = client.post(
             "/api/alerts/smtp-config",
             headers=trader_headers,
+            json={
+                "host": "smtp.testserver.local",
+                "port": 587,
+                "user": "analyst@macrotrade.org",
+                "password": "testpassword",
+                "from_email": "alerts@macrotrade.org",
+                "use_tls": True,
+            },
+        )
+        assert forbidden_post.status_code == 403
+
+        forbidden_test = client.post("/api/alerts/smtp-config/test", headers=trader_headers)
+        assert forbidden_test.status_code == 403
+
+        # 3. POST smtp-config (ADMIN only)
+        post_res = client.post(
+            "/api/alerts/smtp-config",
+            headers=admin_headers,
             json={
                 "host": "smtp.testserver.local",
                 "port": 587,
@@ -301,16 +319,16 @@ class TestOutboxAndDownloads:
         assert post_data["host"] == "smtp.testserver.local"
         assert post_data["is_configured"] is True
 
-        # 3. POST smtp-config/test (attempt test connection)
-        test_res = client.post("/api/alerts/smtp-config/test", headers=trader_headers)
+        # 4. POST smtp-config/test (ADMIN only)
+        test_res = client.post("/api/alerts/smtp-config/test", headers=admin_headers)
         assert test_res.status_code == 200
         assert "success" in test_res.json()
         assert "message" in test_res.json()
 
-        # 4. Clean up / reset to empty host
+        # 5. Clean up / reset to empty host
         client.post(
             "/api/alerts/smtp-config",
-            headers=trader_headers,
+            headers=admin_headers,
             json={
                 "host": "",
                 "port": 587,

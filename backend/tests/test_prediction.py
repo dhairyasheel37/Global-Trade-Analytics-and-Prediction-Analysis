@@ -124,11 +124,12 @@ def test_prediction_models_and_baseline_mae():
     assert len(rf["forecast_series"]) == 3
 
 
-def test_low_confidence_warning_when_r2_negative():
+def test_low_confidence_warning_when_worse_than_baseline():
     """
-    Verifies that when test set R² is negative, low_confidence_warning is set to the exact required string.
+    Verifies that when the winning model fails to beat naive mean baseline MAE,
+    low_confidence_warning is set to the exact required warning string.
     """
-    # Chaotic non-linear step data where linear model fails worse than mean on test
+    # Chaotic non-linear step data where models fail worse than mean on test
     chaotic_raw = [
         {"year": 2014, "value": 10.0},
         {"year": 2015, "value": 12.0},
@@ -146,11 +147,10 @@ def test_low_confidence_warning_when_r2_negative():
 
     res = train_and_forecast_pipeline(chaotic_raw)
     assert res["success"] is True
-    # If the chosen best model has R2 < 0, check warning string
     best = res["best_model"]
-    best_r2 = res["models"][best]["metrics"]["r2"]
-    if best_r2 < 0:
-        assert res["low_confidence_warning"] == "Low-confidence model performance: the selected model performed worse than a simple historical-mean baseline on the test data."
+    best_mae = res["models"][best]["metrics"]["mae"]
+    assert best_mae >= res["baseline_mae"]
+    assert res["low_confidence_warning"] == "Low-confidence model performance: the selected model performed worse than a simple historical-mean baseline on the test data."
 
 
 def test_recursive_forecast_horizon():

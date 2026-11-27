@@ -30,13 +30,11 @@ def get_map_countries_data(
 ) -> MapDataResponse:
     """
     Returns aggregated export, import, total trade, and trade balance metrics
-    for all 190 sovereign countries in the dataset, along with global totals
-    and granular tier classification.
-    
+    for all 190 sovereign countries in the dataset, along with global totals.
+
     Guarantees:
-    - 0 double counting (strictly filters partner = World and product = TOTAL for macro values).
+    - 0 double counting (strictly filters partner = World W00 and product = TOTAL for macro values).
     - Always returns all 190 sovereign countries (LEFT JOIN pattern).
-    - Accurately flags the 4 granular economies (IND, USA, CHN, DEU).
     """
     # 1. World & TOTAL IDs for aggregate filtering
     world_c = db.query(Country).filter(Country.iso_code == "W00").first()

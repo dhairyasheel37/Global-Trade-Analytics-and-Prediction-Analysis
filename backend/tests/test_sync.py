@@ -76,32 +76,37 @@ def test_sync_config_update(admin_token):
 
 
 def test_comtrade_client_normalization():
-    """Verifies ComtradeAPIClient correctly normalizes raw JSON payloads."""
+    """Verifies ComtradeAPIClient normalizes TOTAL records and rejects granular commodity records."""
     client_instance = ComtradeAPIClient()
-    raw = {
+    raw_total = {
         "period": 2024,
         "reporterISO": "IND",
         "reporterDesc": "India",
         "partnerISO": "USA",
         "partnerDesc": "USA",
         "flowCode": "M",
-        "cmdCode": "30",
+        "cmdCode": "TOTAL",
         "primaryValue": 1234567.89,
         "cifvalue": 1234500.0,
         "fobvalue": 1200000.0,
         "qty": 500.0,
         "netWgt": 450.0,
     }
-    norm = client_instance.normalize_record(raw)
+    norm = client_instance.normalize_record(raw_total)
     assert norm is not None
     assert norm["refYear"] == 2024
     assert norm["reporterISO"] == "IND"
     assert norm["partnerISO"] == "USA"
     assert norm["flowCode"] == "M"
     assert norm["flowDesc"] == "Import"
-    assert norm["cmdCode"] == "30"
+    assert norm["cmdCode"] == "TOTAL"
+    assert norm["product_level"] == "TOTAL"
     assert norm["primaryValue"] == 1234567.89
     assert norm["source"] == "UN_COMTRADE_API_V1"
+
+    # Non-TOTAL granular records must be rejected
+    raw_granular = dict(raw_total, cmdCode="30")
+    assert client_instance.normalize_record(raw_granular) is None
 
 
 def test_sync_service_ingest_and_deduplication():

@@ -1,0 +1,351 @@
+{
+  "baseline_mae": 140991712893.07,
+  "best_model": "holt_winters",
+  "error_message": null,
+  "flow": "X",
+  "flow_desc": "Exports (X)",
+  "historical_series": [
+    {
+      "actual": 1498238432429.61,
+      "year": 2014
+    },
+    {
+      "actual": 1328500248528.88,
+      "year": 2015
+    },
+    {
+      "actual": 1337236557704.33,
+      "year": 2016
+    },
+    {
+      "actual": 1430536200992.76,
+      "year": 2017
+    },
+    {
+      "actual": 1562418816337.22,
+      "year": 2018
+    },
+    {
+      "actual": 1493267430847.51,
+      "year": 2019
+    },
+    {
+      "actual": 1385852259832.31,
+      "year": 2020
+    },
+    {
+      "actual": 1635599573787.61,
+      "year": 2021
+    },
+    {
+      "actual": 1695806689768.82,
+      "year": 2022
+    },
+    {
+      "actual": 1725527288354.53,
+      "year": 2023
+    },
+    {
+      "actual": 1630712507952.94,
+      "year": 2024
+    },
+    {
+      "actual": 1773844706381.99,
+      "year": 2025
+    }
+  ],
+  "low_confidence_warning": null,
+  "models": {
+    "arima": {
+      "backtest_series": [
+        {
+          "actual": 1630712507952.94,
+          "predicted": 1725527288354.53,
+          "year": 2024
+        },
+        {
+          "actual": 1773844706381.99,
+          "predicted": 1725527288354.53,
+          "year": 2025
+        }
+      ],
+      "display_name": "ARIMA(0, 1, 0) (Box-Jenkins Univariate)",
+      "feature_importance": [
+        {
+          "feature_name": "sigma2",
+          "importance_score": 1.3971979612652111e+22
+        }
+      ],
+      "forecast_series": [
+        {
+          "growth_pct": 0.0,
+          "lower_bound": 1542170831450.91,
+          "predicted": 1773844706381.99,
+          "upper_bound": 2005518581313.07,
+          "year": 2026
+        },
+        {
+          "growth_pct": 0.0,
+          "lower_bound": 1446208370406.93,
+          "predicted": 1773844706381.99,
+          "upper_bound": 2101481042357.05,
+          "year": 2027
+        },
+        {
+          "growth_pct": 0.0,
+          "lower_bound": 1372573784215.0,
+          "predicted": 1773844706381.99,
+          "upper_bound": 2175115628548.97,
+          "year": 2028
+        }
+      ],
+      "is_best": false,
+      "metrics": {
+        "aic": 487.36,
+        "bic": 487.56,
+        "mae": 71566099214.53,
+        "mape": 4.27,
+        "r2": -0.1055,
+        "rmse": 75247642712.06
+      },
+      "model_family": "TIME_SERIES",
+      "model_name": "arima",
+      "model_order": "ARIMA(0, 1, 0)"
+    },
+    "holt_winters": {
+      "backtest_series": [
+        {
+          "actual": 1630712507952.94,
+          "predicted": 1712212745857.23,
+          "year": 2024
+        },
+        {
+          "actual": 1773844706381.99,
+          "predicted": 1746722975706.69,
+          "year": 2025
+        }
+      ],
+      "display_name": "Holt-Winters (Damped Additive ETS)",
+      "feature_importance": [
+        {
+          "feature_name": "Smoothing Level (alpha)",
+          "importance_score": 0.0
+        },
+        {
+          "feature_name": "Smoothing Trend (beta)",
+          "importance_score": 0.0
+        },
+        {
+          "feature_name": "Damping Factor (phi)",
+          "importance_score": 0.995
+        }
+      ],
+      "forecast_series": [
+        {
+          "growth_pct": -0.52,
+          "lower_bound": 1591561256616.63,
+          "predicted": 1764591860935.59,
+          "upper_bound": 1937622465254.55,
+          "year": 2026
+        },
+        {
+          "growth_pct": 1.9,
+          "lower_bound": 1553393022731.13,
+          "predicted": 1798095250064.61,
+          "upper_bound": 2042797477398.09,
+          "year": 2027
+        },
+        {
+          "growth_pct": 1.85,
+          "lower_bound": 1531733324303.2,
+          "predicted": 1831431122247.98,
+          "upper_bound": 2131128920192.76,
+          "year": 2028
+        }
+      ],
+      "is_best": true,
+      "metrics": {
+        "aic": 514.37,
+        "bic": 515.89,
+        "mae": 54310984289.79,
+        "mape": 3.26,
+        "r2": 0.2797,
+        "rmse": 60736632493.41
+      },
+      "model_family": "TIME_SERIES",
+      "model_name": "holt_winters",
+      "model_order": "ETS(A, Ad, N)"
+    },
+    "linear_regression": {
+      "backtest_series": [
+        {
+          "actual": 1630712507952.94,
+          "predicted": 1813510926552.78,
+          "year": 2024
+        },
+        {
+          "actual": 1773844706381.99,
+          "predicted": 1767671401480.31,
+          "year": 2025
+        }
+      ],
+      "display_name": "Linear Regression (Trend Baseline)",
+      "feature_importance": [
+        {
+          "feature_name": "lag_1",
+          "importance_score": 0.5366
+        },
+        {
+          "feature_name": "lag_2",
+          "importance_score": -0.2342
+        },
+        {
+          "feature_name": "lag_3",
+          "importance_score": 0.36
+        },
+        {
+          "feature_name": "rolling_mean_3",
+          "importance_score": 0.2208
+        },
+        {
+          "feature_name": "pct_change_1",
+          "importance_score": 0.0
+        },
+        {
+          "feature_name": "year_trend",
+          "importance_score": 0.0
+        }
+      ],
+      "forecast_series": [
+        {
+          "growth_pct": 2.47,
+          "lower_bound": 1628902369036.24,
+          "predicted": 1817653291580.86,
+          "upper_bound": 2006404214125.48,
+          "year": 2026
+        },
+        {
+          "growth_pct": -2.06,
+          "lower_bound": 1513353124291.63,
+          "predicted": 1780287238864.66,
+          "upper_bound": 2047221353437.7,
+          "year": 2027
+        },
+        {
+          "growth_pct": 1.81,
+          "lower_bound": 1485582020340.83,
+          "predicted": 1812508208163.61,
+          "upper_bound": 2139434395986.39,
+          "year": 2028
+        }
+      ],
+      "is_best": false,
+      "metrics": {
+        "aic": 486.55,
+        "bic": 487.93,
+        "mae": 94485861750.76,
+        "mape": 5.78,
+        "r2": -2.2658,
+        "rmse": 129331688955.21
+      },
+      "model_family": "MACHINE_LEARNING",
+      "model_name": "linear_regression",
+      "model_order": "OLS + 6 Multi-Lags"
+    },
+    "random_forest": {
+      "backtest_series": [
+        {
+          "actual": 1630712507952.94,
+          "predicted": 1643586226735.63,
+          "year": 2024
+        },
+        {
+          "actual": 1773844706381.99,
+          "predicted": 1634399759902.14,
+          "year": 2025
+        }
+      ],
+      "display_name": "Random Forest Regressor (Non-Linear Ensemble)",
+      "feature_importance": [
+        {
+          "feature_name": "lag_1",
+          "importance_score": 0.1222
+        },
+        {
+          "feature_name": "lag_2",
+          "importance_score": 0.0803
+        },
+        {
+          "feature_name": "lag_3",
+          "importance_score": 0.0989
+        },
+        {
+          "feature_name": "rolling_mean_3",
+          "importance_score": 0.1768
+        },
+        {
+          "feature_name": "pct_change_1",
+          "importance_score": 0.0866
+        },
+        {
+          "feature_name": "year_trend",
+          "importance_score": 0.4353
+        }
+      ],
+      "forecast_series": [
+        {
+          "growth_pct": -4.6,
+          "lower_bound": 1596718765704.72,
+          "predicted": 1692225058955.05,
+          "upper_bound": 1787731352205.37,
+          "year": 2026
+        },
+        {
+          "growth_pct": 0.65,
+          "lower_bound": 1568098115944.59,
+          "predicted": 1703164411151.19,
+          "upper_bound": 1838230706357.78,
+          "year": 2027
+        },
+        {
+          "growth_pct": -0.42,
+          "lower_bound": 1530535232012.53,
+          "predicted": 1695956984364.67,
+          "upper_bound": 1861378736716.81,
+          "year": 2028
+        }
+      ],
+      "is_best": false,
+      "metrics": {
+        "aic": 483.74,
+        "bic": 485.32,
+        "mae": 76159332631.27,
+        "mape": 4.33,
+        "r2": -0.9145,
+        "rmse": 99021779760.98
+      },
+      "model_family": "MACHINE_LEARNING",
+      "model_name": "random_forest",
+      "model_order": "50 Trees (Depth 3)"
+    }
+  },
+  "reliability_note": "Models are evaluated on a chronological split of annual observations. Projections represent statistical extrapolations with 95% confidence bands and should be interpreted alongside domain macroeconomic context.",
+  "reporter": "DEU",
+  "reporter_name": "Germany",
+  "required_observations": 8,
+  "success": true,
+  "test_years": [
+    2024,
+    2025
+  ],
+  "training_years": [
+    2017,
+    2018,
+    2019,
+    2020,
+    2021,
+    2022,
+    2023
+  ],
+  "usable_observations": 9
+}

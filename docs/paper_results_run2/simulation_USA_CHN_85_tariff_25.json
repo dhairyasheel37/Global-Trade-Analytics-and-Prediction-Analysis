@@ -1,0 +1,203 @@
+{
+  "baseline": {
+    "baseline_exports": 11644243579.0,
+    "baseline_imports": 126679090396.0,
+    "baseline_total_trade": 138323333975.0,
+    "baseline_trade_balance": -115034846817.0,
+    "partner_iso": "CHN",
+    "partner_name": "China",
+    "product_code": "85",
+    "product_name": "Electrical Machinery & Electronics",
+    "reporter_iso": "USA",
+    "reporter_name": "USA",
+    "year": 2023
+  },
+  "executive_summary": {
+    "consumer_price_impact": "Domestic import prices for Electrical Machinery & Electronics will experience upward pressure of approximately +25.0%, assuming 100% statutory tariff pass-through to domestic market prices.",
+    "diversion_assessment": "Approximately $14,413,964,804 in deflected trade redirects to alternative suppliers, with Japan, Germany capturing the largest substitution shares.",
+    "headline": "Simulation: USA Imposes +25.0% Tariff on CHN for Electrical Machinery & Electronics",
+    "key_findings": [
+      "Baseline imports of $126,679,090,396 shift by -28.4% to $90,644,178,385.",
+      "Net trade balance impacts USA by +36,034,912,011 USD.",
+      "Price elasticity (-1.50) dictates a demand reduction of 28.4%."
+    ],
+    "revenue_assessment": "Projected customs duty yield reaches $22,661,044,596 annually, improving bilateral trade balance by $36,034,912,011."
+  },
+  "sensitivity_curve": [
+    {
+      "projected_imports": 126679090396.0,
+      "tariff_pct": 0.0,
+      "tariff_revenue": 0.0,
+      "volume_loss_pct": 0.0
+    },
+    {
+      "projected_imports": 117739174817.63,
+      "tariff_pct": 5.0,
+      "tariff_revenue": 5886958740.88,
+      "volume_loss_pct": 7.06
+    },
+    {
+      "projected_imports": 109803430483.86,
+      "tariff_pct": 10.0,
+      "tariff_revenue": 10980343048.39,
+      "volume_loss_pct": 13.32
+    },
+    {
+      "projected_imports": 102720748606.76,
+      "tariff_pct": 15.0,
+      "tariff_revenue": 15408112291.01,
+      "volume_loss_pct": 18.91
+    },
+    {
+      "projected_imports": 96368049130.73,
+      "tariff_pct": 20.0,
+      "tariff_revenue": 19273609826.15,
+      "volume_loss_pct": 23.93
+    },
+    {
+      "projected_imports": 90644178385.05,
+      "tariff_pct": 25.0,
+      "tariff_revenue": 22661044596.26,
+      "volume_loss_pct": 28.45
+    },
+    {
+      "projected_imports": 85465317007.95,
+      "tariff_pct": 30.0,
+      "tariff_revenue": 25639595102.38,
+      "volume_loss_pct": 32.53
+    },
+    {
+      "projected_imports": 76473837309.51,
+      "tariff_pct": 40.0,
+      "tariff_revenue": 30589534923.81,
+      "volume_loss_pct": 39.63
+    },
+    {
+      "projected_imports": 68955362788.91,
+      "tariff_pct": 50.0,
+      "tariff_revenue": 34477681394.46,
+      "volume_loss_pct": 45.57
+    }
+  ],
+  "shock_impact": {
+    "annual_tariff_revenue": 22661044596.26,
+    "demand_shock_pct": 0.0,
+    "effective_elasticity": -1.5,
+    "export_delta_pct": 0.0,
+    "export_delta_value": 0.0,
+    "import_delta_pct": -28.45,
+    "import_delta_value": -36034912010.95,
+    "simulated_exports": 11644243579.0,
+    "simulated_imports": 90644178385.05,
+    "simulated_trade_balance": -78999934806.05,
+    "tariff_pct": 25.0,
+    "total_diverted_volume": 14413964804.38,
+    "trade_balance_delta": 36034912010.95,
+    "trade_volume_lost": 36034912010.95
+  },
+  "trade_diversion": [
+    {
+      "baseline_share_pct": 54.9,
+      "diverted_value": 7909928687.44,
+      "partner_iso": "JPN",
+      "partner_name": "Japan",
+      "projected_new_value": 27329977718.44
+    },
+    {
+      "baseline_share_pct": 35.1,
+      "diverted_value": 5061432309.87,
+      "partner_iso": "DEU",
+      "partner_name": "Germany",
+      "projected_new_value": 17487999919.87
+    },
+    {
+      "baseline_share_pct": 10.0,
+      "diverted_value": 1442603807.07,
+      "partner_iso": "GBR",
+      "partner_name": "United Kingdom",
+      "projected_new_value": 4984410285.07
+    }
+  ],
+  "trajectory": [
+    {
+      "baseline_value": 155951060194.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 155951060194.0,
+      "tariff_revenue": 0.0,
+      "year": 2018
+    },
+    {
+      "baseline_value": 128714774073.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 128714774073.0,
+      "tariff_revenue": 0.0,
+      "year": 2019
+    },
+    {
+      "baseline_value": 114462936371.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 114462936371.0,
+      "tariff_revenue": 0.0,
+      "year": 2020
+    },
+    {
+      "baseline_value": 135123701673.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 135123701673.0,
+      "tariff_revenue": 0.0,
+      "year": 2021
+    },
+    {
+      "baseline_value": 145807695770.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 145807695770.0,
+      "tariff_revenue": 0.0,
+      "year": 2022
+    },
+    {
+      "baseline_value": 126679090396.0,
+      "delta_value": 0.0,
+      "is_projection": false,
+      "simulated_value": 126679090396.0,
+      "tariff_revenue": 0.0,
+      "year": 2023
+    },
+    {
+      "baseline_value": 121520138900.72,
+      "delta_value": -34567405711.21,
+      "is_projection": true,
+      "simulated_value": 86952733189.51,
+      "tariff_revenue": 21738183297.38,
+      "year": 2024
+    },
+    {
+      "baseline_value": 116571283487.18,
+      "delta_value": -33159662974.63,
+      "is_projection": true,
+      "simulated_value": 83411620512.56,
+      "tariff_revenue": 20852905128.14,
+      "year": 2025
+    },
+    {
+      "baseline_value": 111823968082.78,
+      "delta_value": -31809249955.78,
+      "is_projection": true,
+      "simulated_value": 80014718127.0,
+      "tariff_revenue": 20003679531.75,
+      "year": 2026
+    },
+    {
+      "baseline_value": 107269985057.28,
+      "delta_value": -30513831926.57,
+      "is_projection": true,
+      "simulated_value": 76756153130.71,
+      "tariff_revenue": 19189038282.68,
+      "year": 2027
+    }
+  ]
+}

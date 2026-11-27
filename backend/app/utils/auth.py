@@ -1,4 +1,5 @@
 import os
+import uuid
 import bcrypt
 import jwt
 from datetime import datetime, timedelta, timezone
@@ -6,7 +7,7 @@ from typing import Optional, Dict, Any
 from sqlalchemy.orm import Session
 
 from app.config import SECRET_KEY, ALGORITHM, ACCESS_TOKEN_EXPIRE_MINUTES
-from app.models import User
+from app.models import User, AuditLog, RevokedToken
 from app.utils.logger import logger
 
 def hash_password(password: str) -> str:
@@ -29,17 +30,72 @@ def create_access_token(
     data: Dict[str, Any],
     expires_delta: Optional[timedelta] = None,
 ) -> str:
-    """Creates and signs a JWT access token with an expiration timestamp."""
+    """Creates and signs a JWT access token with unique jti and expiration timestamp."""
     to_encode = data.copy()
     now = datetime.now(timezone.utc)
     if expires_delta:
         expire = now + expires_delta
     else:
         expire = now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    
+
+    to_encode.setdefault("jti", uuid.uuid4().hex)
     to_encode.update({"exp": expire, "iat": now})
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
     return encoded_jwt
+
+
+def record_audit_event(
+    db: Session,
+    *,
+    actor_username: str,
+    action: str,
+    target: Optional[str] = None,
+    details: Optional[str] = None,
+    ip_address: Optional[str] = None,
+) -> None:
+    """Writes a persistent security/admin audit record cleanly."""
+    try:
+        entry = AuditLog(
+            actor_username=actor_username,
+            action=action,
+            target=target,
+            details=details,
+            ip_address=ip_address,
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(entry)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning(f"Audit log write skipped ({action}): {exc}")
+
+
+def revoke_token_jti(db: Session, token: str) -> bool:
+    """Records a token's jti into revoked_tokens and prunes expired revocation entries."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except Exception:
+        return False
+
+    jti = payload.get("jti")
+    sub = payload.get("sub") or "unknown"
+    exp_ts = payload.get("exp")
+    if not jti:
+        return False
+
+    now = datetime.now(timezone.utc)
+    try:
+        db.query(RevokedToken).filter(RevokedToken.expires_at < now).delete(synchronize_session=False)
+        existing = db.query(RevokedToken).filter(RevokedToken.jti == jti).first()
+        if not existing:
+            exp_dt = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if exp_ts else None
+            db.add(RevokedToken(jti=jti, username=str(sub), expires_at=exp_dt, revoked_at=now))
+        db.commit()
+        return True
+    except Exception as exc:
+        db.rollback()
+        logger.warning(f"Token revocation error: {exc}")
+        return False
 
 def decode_access_token(token: str) -> Dict[str, Any]:
     """

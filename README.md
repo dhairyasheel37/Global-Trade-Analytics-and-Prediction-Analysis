@@ -1,227 +1,155 @@
-# Global Trade Analytics and Prediction Analysis
+# Global Trade Analytics and Prediction System
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=flat&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-19.2+-61DAFB?style=flat&logo=react&logoColor=black)](https://react.dev/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=flat&logo=docker&logoColor=white)](docker-compose.yml)
-[![Vite](https://img.shields.io/badge/Vite-6.0+-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8.2+-646CFF?style=flat&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57?style=flat&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![Tests](https://img.shields.io/badge/Tests-168%20Passed-10b981?style=flat&logo=pytest&logoColor=white)](backend/tests/)
+[![Backend Tests](https://img.shields.io/badge/Backend%20Pytest-213%20Passed-10b981?style=flat&logo=pytest&logoColor=white)](backend/tests/)
+[![Frontend QA](https://img.shields.io/badge/Frontend%20Vitest%20%2B%20oxlint-5%20Passed%20%7C%200%20Warnings-10b981?style=flat&logo=vitest&logoColor=white)](frontend/src/__tests__/)
 
-An enterprise-grade macroeconomic merchandise trade analytics and predictive intelligence platform built with **FastAPI**, **React 19**, and **UN Comtrade data**. Features formalized international trade indices, geospatial choropleth vector mapping, machine learning trade forecasting (2026–2030), executive PDF/Excel reporting engines, automated UN Comtrade live API synchronization, econometric what-if scenario simulations, and automated executive email briefings with macroeconomic anomaly alerts.
+An institutional-grade macroeconomic merchandise trade analytics and predictive intelligence platform built with **FastAPI**, **React 19**, and **UN Comtrade data**. Strictly separates **Pipeline A** (Global World `W00 + TOTAL` macro aggregates across 190 sovereign nations, 2014–2025) from **Pipeline B** (12 Harmonized System HS-2 product chapters) to prevent double-counting, while combining formal international trade indices, aligned 4-model ML forecasting (2026–2030), an Armington what-if tariff simulator, commercial landed-cost/diversification tools, a grounded AI Trade Copilot, multi-tab executive PDF/Excel exports, and role-based enterprise security.
 
 ---
 
-## 🌟 Key Platform Modules
+## Key Platform Modules
 
-### 1. Executive Dashboard & Macro KPIs
-- Real-time global trade aggregates across 190 sovereign nations (2014–2025).
-- Worldwide trade turnover, leading exporters, top import markets, and trade balance equilibrium.
-- Interactive historical trends, top trading partner bar charts, and dynamic temporal filters.
+### 1. Executive Dashboard, Macro KPIs & Watchlists
+- Real-time global trade aggregates strictly isolated to Pipeline A (`W00 + TOTAL`, 3,927 macro totals across 190 sovereign economies within `5,047` v2 rows).
+- Worldwide trade turnover, leading exporters, top import markets, historical trajectories, and a **Pinned Watchlist** strip linked directly to user-persisted watchlist corridors.
 
 ### 2. Interactive Geospatial Trade Map
-- Full offline **D3 / TopoJSON vector choropleth map** rendering 190 sovereign economies.
-- Real-time trade balance classification: Surplus Powerhouse, Balanced Partner, or Net Importer.
-- Interactive slide-out **Country Dossier Drawer** displaying top 5 bilateral export destinations, import sources, and historical growth trajectories.
+- Offline **D3 / TopoJSON vector choropleth map** rendering 190 sovereign economies.
+- Trade balance classification: Surplus Powerhouse, Balanced Partner, or Net Importer.
+- Slide-out **Country Dossier Drawer** displaying bilateral partners and multi-year balance trajectories.
 
-### 3. Bilateral Trade Flow Analysis
-- Deep-dive directional trade breakdown ($Exports$, $Imports$, $Net Balance$).
-- Dynamic reporter-partner bilateral flow analysis with server-side sorting, pagination, and CSV export.
+### 3. Bilateral Trade Flow & Trade Balance Analysis
+- Directional trade breakdown (`Exports`, `Imports`, `Net Balance`, Export Coverage Ratio) across verified bilateral corridors.
+- Dynamic server-side sorting, filtering, pagination, and CSV export.
 
 ### 4. Country Profile & Comparative Analysis
-- Detailed national economic profile with zero-guarded growth rates and historical trade trends.
-- Side-by-side **Country Comparison Matrix** with comparative volume disparities and balance gap analysis.
+- National economic profiles with zero-guarded YoY growth metrics, per-user **Pin to Watchlist** toggle, and historical charts.
+- Side-by-side **Country Comparison Matrix** analyzing volume disparities and structural balance gaps.
 
-### 5. Product & Commodity Analysis
-- In-depth commodity analysis across Harmonized System (HS) chapters.
-- Sectoral export/import market share distribution and leading commodity supplier rankings.
+### 5. Product & Commodity Analysis (Pipeline B)
+- Dedicated HS-2 commodity intelligence across 12 Harmonized System chapters (`6,272` `product_trade_records`).
+- Explicit HTTP `400` rejection of macro `TOTAL` inside Pipeline B and transparent data provenance badges separating verified UN Comtrade syncs (`UN_COMTRADE_API`, `UN_COMTRADE_API_V1`, `UN_COMTRADE_LEGACY_MIGRATION`) from seeded bilateral/annual benchmarks.
 
 ### 6. Machine Learning Forecasting Engine & Model Comparison Arena
-- **Four Integrated Forecasting Architectures**:
-  - **Linear Regression (OLS)**: Parametric baseline with 3-year autoregressive lag features and deterministic trend.
-  - **Random Forest Regressor**: Non-linear ensemble of 50 shallow decision trees mitigating overfitting via bootstrap aggregation.
-  - **ARIMA Time-Series**: Dedicated univariate Box-Jenkins modeling with automated $(p,d,q)$ order search minimizing Akaike Information Criterion (AIC).
-  - **Holt-Winters Exponential Smoothing (ETS)**: State-space ETS formulation with additive damped trend and level decay.
-- **Model Comparison Arena**: Side-by-side benchmarking matrix comparing out-of-sample forecast accuracy (MAE, RMSE, MAPE, $R^2$) and statistical parsimony criteria (AIC & BIC) against a Naive Historical Mean Baseline.
-- **Interactive Multi-Model Projections**: 1-click 'Deploy to Chart' model switching, multi-model forecast curve overlay, consensus mean aggregation, and 95% confidence intervals.
+- **Four Synchronized Forecasting Architectures** benchmarked over **aligned chronological train/test splits**:
+  - **Ridge Regression (L2, `alpha=5.0`)**: Regularized autoregressive lag model (`lag_1`, `lag_2`, `lag_3`, `year_idx`) preventing high-variance extrapolations.
+  - **Random Forest Regressor (50 trees)**: Non-linear shallow tree ensemble with bootstrap aggregation.
+  - **Auto-ARIMA (Box-Jenkins)**: Univariate order search selecting parsimonious $(p, d, q)$ dynamics.
+  - **Holt-Winters Exponential Smoothing (ETS)**: State-space damped trend formulation.
+- Uniform out-of-sample benchmarking (`MAE`, `RMSE`, `MAPE`, `R²`, holdout `AIC`, `BIC`) against a Naive Historical Mean Baseline, thread-safe 900s prediction TTL cache (automatically invalidated on ingestion), and 2026–2030 projections with 95% confidence intervals.
 
-### 7. Specialized Trade Economic Indices
-- **Lafay Trade Balance Index (TBI)**: Normalized scale-invariant trade balance measure $[-100, +100]$.
-- **Revealed Trade Advantage (RTA / Macro Balassa)**: Normalized relative export specialization ratio.
-- **Grubel-Lloyd Trade Overlap Index (GLI)**: Intra-industry macro trade overlap $[0.0, 1.0]$.
-- **Hirschman-Herfindahl Index (HHI)**: Global export market concentration and diversification benchmark.
-- **Interactive Multi-Year Heatmaps**: 2D Countries $\times$ Years grid with floating glassmorphism cell inspection tooltips, visual export-import ratio split bars, and crosshair highlighting.
-- **Cross-Country Synchronization Matrix**: Pairwise Pearson correlation coefficients $r \in [-1.0, +1.0]$ across national trade cycles.
+### 7. Specialized Trade Economic Indices & Network Risk
+- **Formalized Indices**: Lafay Trade Balance Index (`TBI`), Revealed Trade Advantage (`RTA`), Grubel-Lloyd Intra-Industry Index (`GLI`), and Hirschman-Herfindahl Index (`HHI`).
+- **TCRI Concentration Risk, Hybrid Anomaly Engine & Network Graph**: Composite partner risk scoring, Z-score + historical macro event anomaly detection, multi-year interactive heatmaps, and cross-country synchronization matrices.
 
-### 8. Executive Reporting Engine
-- **PDF Briefing Dossiers**: Multi-page styled executive PDF reports with metadata headers, KPI summary tables, balance distributions, and automated pagination via ReportLab.
-- **Excel Financial Models**: Professional workbooks with styled header fills, formatted currency cells, auto-fitted columns, and embedded summary statistics via OpenPyXL.
+### 8. Executive Reporting Engine (PDF & 5-Tab Excel)
+- **PDF Briefing Dossiers (ReportLab)**: Multi-page executive dossiers with KPIs, historical tables, ML outlook, **TCRI Risk Tiers**, and **HS-2 Commodity Sector** summaries.
+- **Excel Financial Models (XlsxWriter)**: Up to **5 structured tabs** (`Executive Summary`, `Historical Trend`, `ML Predictive Outlook`, `Risk & HS-2 Sectors`, `Methodology & Notes`) with corporate formatting, frozen panes, and conditional styling.
 
-### 9. Live UN Comtrade Ingestion & Auto-Sync
-- **Automated Data Fetcher**: Resilient client querying UN Comtrade v1 REST API with rate-limiting and dynamic M49 reference metadata caching.
-- **Scheduled Background Cron**: Asynchronous background worker in FastAPI lifespan executing validation, cleaning, deduplication, and database indexing.
-- **Drag-and-Drop Ingestion Portal**: Glassmorphic drag-and-drop dropzone on `/data-management` with instant schema checking and historical audit trail logging.
+### 9. Armington Scenario Simulator & Commercial Trade Toolkit
+- **Armington Elasticity Simulator**: Models bilateral tariff shifts (`-30%` to `+75%`) and macro demand shocks across both macro `TOTAL` and all **12 HS-2 chapters**, computing price pass-through, import contraction, customs revenue, and third-party trade diversion, with **DB-persisted Saved Scenarios** (`GET/POST/DELETE /api/workspace/scenarios`).
+- **Trade Intelligence Toolkit (`/toolkit`)**: Duty + freight **Landed-Cost Calculator** and **Alternative Supplier Diversification** finder.
 
-### 10. Scenario Simulator & Tariff Impact Engine ("What-If" Analysis)
-- **Armington Elasticity Model**: Models price pass-through and quantity demand responses ($\% \Delta Q = \epsilon_d \times \tau$) with bounded logarithmic safeguards.
-- **Curated Geopolitical Presets**: 1-click policy scenarios including US-China Section 301 (+25%), Global Tech Slump (-15%), EU Carbon Border Levy (+12%), and Indo-US Liberalization (-10%).
-- **Interactive Shock Controls**: Real-time ad-valorem tariff sliders ($-30\%$ to $+75\%$), macro demand shift sliders, and customizable sector price elasticities.
-- **Dynamic Recharts Visualizations**: Multi-year baseline vs. shock trajectory projections, third-party trade diversion beneficiary rankings, and Laffer-style tariff vs. revenue sensitivity curves.
-- **Automated Policy Briefings**: Real-time narrative synthesis explaining consumer cost absorption, fiscal customs yields, and trade balance shifts with 1-click CSV/JSON export.
+### 10. Grounded AI Trade Copilot
+- Global interactive **`TradeCopilotDrawer`** backed by `/api/copilot/ask` with multi-turn session history carry-over (`context_inherited`), zero hallucination guarantees, and structured provenance citations across `SIMULATION`, `FORECAST`, `RISK`, `RANKING`, `COMPARE`, `PRODUCT`, `COUNTRY_PROFILE`, and `GLOBAL_OVERVIEW` intents.
 
-### 11. Automated Email Briefings & Risk Alerts Engine
-- **Scheduled Executive PDF Briefings**: Automated compilation and dispatch of high-resolution executive trade dossiers (Daily, Weekly, Monthly, On-Sync) directly to leadership distribution lists.
-- **Macroeconomic Anomaly Threshold Rules**: Configurable rule engine monitoring trade deficit expansion YoY, severe export contractions, import surges, and structural balance reversals.
-- **Automated Threshold Auditing**: Real-time evaluation against latest empirical trade records with deduplication guards to prevent alert fatigue.
-- **Incident Lifecycle Management**: Full operational tracking (`TRIGGERED` $\to$ `ACKNOWLEDGED` $\to$ `RESOLVED`) with historical baseline metrics, observed values, and YoY percentage deltas.
-- **Enterprise Email Dispatcher**: Resilient SMTP client with TLS support, automatic development outbox fallback (`SIMULATED_DEV_OUTBOX`), local PDF caching, and in-portal downloads.
+### 11. Live UN Comtrade Ingestion, Migrations & Admin Governance
+- Asynchronous UN Comtrade v1 ingestion + CSV upload portal with **bi-directional `v1 <-> v2` macro mirroring** (`trade_records` and `trade_records_v2`), idempotent startup schema migrations (`schema_migrations`), `X-Request-ID` & `X-Process-Time-Ms` telemetry headers, and Admin Console for user provisioning (`POST/PATCH /api/admin/users`) and security audit log inspection (`GET /api/admin/audit-logs`).
+
+### 12. Automated Email Briefings, Alerts & Security Lifecycle
+- **Unified Background Scheduler**: Periodically executes due `BriefingSchedule` dispatches and evaluates active `AlertRule` thresholds cleanly inside FastAPI lifespan when `ENABLE_SYNC_SCHEDULER=1`.
+- **Enterprise Auth & RBAC**: Bcrypt password hashing, HS256 JWT with `jti` claims revoked in `revoked_tokens` on `/api/auth/logout`, `User.is_active` enforcement, self-service `/api/auth/change-password`, login rate limiting (`429`), strict CORS, security response headers, and `401` React session synchronization.
 
 ---
 
-## 🛠️ Architecture & Tech Stack
+## Architecture & Tech Stack
 
 ```
 trade-system/
+├── .github/workflows/ci.yml  # GitHub Actions (Pytest + oxlint + Vitest + Vite build)
 ├── backend/
 │   ├── app/
-│   │   ├── api/            # FastAPI REST endpoints
-│   │   ├── database/       # SQLAlchemy models, sessions, migrations
-│   │   ├── ml/             # Scikit-learn feature pipeline & prediction engine
-│   │   ├── reporting/      # ReportLab PDF & OpenPyXL Excel generators
-│   │   ├── scripts/        # Data collection & verification utilities
-│   │   ├── utils/          # Authentication (bcrypt + JWT), logging, formatters
-│   │   ├── config.py       # Application configurations
-│   │   └── main.py         # FastAPI application factory & middleware
-│   ├── tests/              # 168 Pytest unit & integration tests
-│   ├── requirements.txt    # Python dependencies
-│   ├── Dockerfile          # Production Python 3.12 non-root container
-│   ├── .dockerignore       # Backend build exclusions
-│   └── run.py              # Server launcher CLI
+│   │   ├── api/              # 22 FastAPI REST routers (incl. auth, admin, copilot, toolkit, workspace)
+│   │   ├── ml/               # Aligned 4-model ML/Time-Series engine + TTL cache
+│   │   ├── services/         # Pipeline A/B, migration_service, Armington, PDF/XlsxWriter, Copilot
+│   │   ├── utils/            # JWT JTI revocation, bcrypt, shared formatters, logging
+│   │   ├── config.py         # Environment-aware config (supports isolated ENV_FILE_PATH)
+│   │   ├── models.py         # SQLAlchemy ORM (TradeRecordV2, ProductTradeRecord, AuditLog, etc.)
+│   │   └── main.py           # FastAPI app factory, security headers, X-Request-ID & latency middleware
+│   ├── tests/                # 23 Pytest suites (213 verified tests on isolated SQLite backups)
+│   ├── requirements.txt      # Python dependencies
+│   ├── Dockerfile            # Python 3.12 non-root container
+│   └── run.py                # Server launcher CLI
 ├── frontend/
 │   ├── src/
-│   │   ├── api/            # Axios API client with auth interceptors
-│   │   ├── components/     # Layout, Sidebar, Modals, Geo Map, Tooltips
-│   │   ├── context/        # React Authentication context
-│   │   ├── pages/          # 11 interactive module pages
-│   │   ├── App.jsx         # Client-side routing with role-based protection
-│   │   └── main.jsx        # React root entrypoint
-│   ├── package.json        # Frontend dependencies (React 19, Recharts, Lucide)
-│   ├── vite.config.js      # Vite build configuration
-│   ├── Dockerfile          # Multi-stage build (Node 20 -> Nginx Alpine)
-│   ├── nginx.conf          # Nginx reverse proxy, SPA fallback, gzip & security
-│   └── .dockerignore       # Frontend build exclusions
+│   │   ├── api/              # Axios client with 401 session expiration event & runtime URL resolver
+│   │   ├── components/       # Layout, Sidebar (Password Rotation), TradeCopilotDrawer, Map, Modals
+│   │   ├── context/          # AuthContext & useAuth hook
+│   │   ├── pages/            # 16 route pages (15 protected analytics/admin views + LoginPage)
+│   │   ├── utils/            # Shared formatters.js
+│   │   ├── __tests__/        # Vitest + React Testing Library suite
+│   │   └── App.jsx           # Code-split React.lazy routes & AdminRoute RBAC guards
+│   ├── vitest.config.js      # Vitest + JSDOM configuration
+│   ├── package.json          # React 19, Vite 8.2, Recharts 3, D3, oxlint, Vitest
+│   ├── Dockerfile            # Multi-stage Node -> Nginx Alpine container
+│   └── nginx.conf            # Nginx reverse proxy & SPA fallback
 ├── data/
-│   ├── raw/                # UN Comtrade raw CSV archives
-│   └── trade_data.db       # Primary SQLite relational database (4,877 verified records)
-├── docs/
-│   ├── screenshots/        # Verified platform interface screenshots
-│   └── Global_Trade_Analytics_Presentation.pptx # Executive 16:9 presentation deck
-├── docker-compose.yml      # Multi-container unified orchestration
-├── .env.example            # Deployment environment variables template
-├── deploy.ps1              # 1-Click deployment script for Windows
-├── deploy.sh               # 1-Click deployment script for Linux/macOS
-├── render.yaml             # Render cloud infrastructure blueprint
-├── fly.toml                # Fly.io deployment manifest
-└── walkthrough.md          # Comprehensive development walkthrough
+│   ├── backups/              # Timestamped SQLite backup snapshots (gitignored)
+│   └── trade_data.db         # SQLite DB (Pipeline A: 5,047 v2 rows / 3,927 W00+TOTAL; Pipeline B: 6,272 HS-2 rows)
+├── docs/                     # Industry audit report, screenshots, architecture diagrams
+├── docker-compose.yml        # Production-hardened multi-container orchestration
+├── render.yaml               # Render infrastructure blueprint
+└── fly.toml                  # Fly.io deployment manifest
 ```
 
 ---
 
-## 🐳 1-Command Docker Deployment (Recommended)
+## 1-Command Docker Deployment
 
-Run the entire multi-tier production system (FastAPI backend + React 19 Nginx frontend + SQLite persistence) with a single command:
-
-### Option A: 1-Click Scripts
-
-**Windows (PowerShell):**
 ```powershell
+# Windows (PowerShell)
 .\deploy.ps1 -Build
 ```
 
-**Linux / macOS / Cloud VPS:**
 ```bash
-chmod +x deploy.sh
-./deploy.sh --build
-```
-
-### Option B: Standard Docker Compose
-```bash
+# Linux / macOS / Cloud VPS
+chmod +x deploy.sh && ./deploy.sh --build
+# Or directly:
 docker compose up --build -d
 ```
 
-Once running, access the platform at:
-- 🌐 **Web Interface**: [http://localhost](http://localhost) (or [http://localhost:5173](http://localhost:5173))
-- ⚡ **FastAPI Backend & Interactive API Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
-- 🩺 **Health Check**: [http://localhost:8000/api/health](http://localhost:8000/api/health)
-
-### Operational Commands
-```bash
-# View live streaming logs
-docker compose logs -f
-
-# Check container health status
-docker compose ps
-
-# Stop containers safely
-docker compose down
-```
+Once running:
+- **Web Interface**: [http://localhost](http://localhost) (or [http://localhost:5173](http://localhost:5173))
+- **FastAPI Docs**: [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Health Check**: [http://localhost:8000/api/health](http://localhost:8000/api/health)
 
 ---
 
-## 🚀 Manual Local Setup (Without Docker)
+## Manual Local Setup
 
-### Prerequisites
-- **Python**: 3.12 or higher
-- **Node.js**: 20 or higher
-- **Git**
-
----
-
-### 1. Backend Setup
-
+### 1. Backend
 ```bash
-# Navigate to backend directory
 cd backend
-
-# Create and activate virtual environment
 python -m venv venv
-# On Windows:
-.\venv\Scripts\activate
-# On Linux/macOS:
-# source venv/bin/activate
-
-# Install dependencies
+.\venv\Scripts\activate   # Windows (or source venv/bin/activate on Linux/macOS)
 pip install -r requirements.txt
-
-# Start FastAPI backend server
 python run.py --host 127.0.0.1 --port 8000 --reload
 ```
 
-The interactive Swagger API documentation will be available at:
-👉 **`http://localhost:8000/docs`**
-
----
-
-### 2. Frontend Setup
-
+### 2. Frontend
 ```bash
-# Open a new terminal and navigate to frontend directory
 cd frontend
-
-# Install npm dependencies
 npm install
-
-# Launch Vite development server
 npm run dev
 ```
 
-The web application will be live at:
-👉 **`http://localhost:5173`**
-
----
-
-### 3. Default Login Credentials
-
+### 3. Default Credentials
 | Role | Username | Password |
 | :--- | :--- | :--- |
 | **System Administrator** | `admin` | `Admin@Trade2026!` |
@@ -229,27 +157,33 @@ The web application will be live at:
 
 ---
 
-## 🧪 Running the Test Suite
+## Verification & Quality Checks
 
-The backend includes a comprehensive 167-test verification suite covering authentication, API endpoints, data pipelines, regression guards, ML prediction models, economic indices, UN Comtrade live synchronization, and automated email briefings & alert threshold engines.
+### Backend Test Suite (`pytest`)
+Runs against an automatically isolated temporary read-only `sqlite3.backup()` snapshot and temporary `.env` path (`tests/conftest.py`), leaving `data/trade_data.db` and workspace `.env` completely untouched:
 
 ```bash
 cd backend
-python -m pytest -v
+python -m pytest tests --tb=short -q
 ```
+**Verified Result:** `213 passed in ~102s` (0 failures, 0 skipped across 23 test files).
 
-**Result:** `167 passed in ~50s (100% pass rate)`
+### Frontend Linting, Unit Tests & Build
+```bash
+cd frontend
+npm test        # Vitest + React Testing Library -> 5 passed (0 failed)
+npm run lint    # oxlint across 40 files -> Found 0 warnings and 0 errors
+npm run build   # Vite production bundle -> 2,579 modules built cleanly
+```
 
 ---
 
-## 👤 Author
+## Author
 
 **Dhairyasheel Gaikwad**
 - GitHub: [@dhairyasheel37](https://github.com/dhairyasheel37)
 - Email: [dhairyasheelgaikwad8@gmail.com](mailto:dhairyasheelgaikwad8@gmail.com)
 
----
+## License
 
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the MIT License - see the `LICENSE` file for details.

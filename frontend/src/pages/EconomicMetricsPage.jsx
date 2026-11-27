@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   Layers,
   Activity,
@@ -8,34 +9,20 @@ import {
   Scale,
   Globe2,
   Grid,
-  Filter,
   ArrowUpDown,
   Download,
   Info,
   Sparkles,
   RefreshCw,
   Search,
-  CheckCircle2,
-  AlertCircle,
-  HelpCircle,
 } from "lucide-react";
 
-// Format currency in compact or detailed format
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)} M`;
-  return `${sign}$${abs.toLocaleString()}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const EconomicMetricsPage = () => {
   // Global & filter state
   const [selectedYear, setSelectedYear] = useState(""); // "" means Full History
   const [globalData, setGlobalData] = useState(null);
-  const [loadingIndices, setLoadingIndices] = useState(false);
 
   // Active sub-module tab: "heatmap" | "matrix" | "table"
   const [activeTab, setActiveTab] = useState("heatmap");
@@ -51,7 +38,7 @@ export const EconomicMetricsPage = () => {
   // Correlation & Bilateral Matrix state
   const [matrixType, setMatrixType] = useState("correlation"); // "correlation" | "bilateral"
   const [corrMetric, setCorrMetric] = useState("trade_balance");
-  const [matrixPreset, setMatrixPreset] = useState("top10");
+  const [matrixPreset] = useState("top10");
   const [corrData, setCorrData] = useState(null);
   const [bilateralData, setBilateralData] = useState(null);
   const [loadingMatrix, setLoadingMatrix] = useState(false);
@@ -63,49 +50,49 @@ export const EconomicMetricsPage = () => {
   const [sortAsc, setSortAsc] = useState(true);
 
   // 1. Fetch Global Economic Indices
-  const fetchIndices = async () => {
-    setLoadingIndices(true);
-    try {
-      const url = selectedYear
-        ? `/economic-metrics/indices?year=${selectedYear}`
-        : `/economic-metrics/indices`;
-      const res = await api.get(url);
-      setGlobalData(res.data);
-    } catch (err) {
-      console.error("Failed to load economic indices:", err);
-    } finally {
-      setLoadingIndices(false);
-    }
-  };
-
   useEffect(() => {
-    fetchIndices();
+    let cancelled = false;
+    const url = selectedYear
+      ? `/economic-metrics/indices?year=${selectedYear}`
+      : `/economic-metrics/indices`;
+    api
+      .get(url)
+      .then((res) => {
+        if (!cancelled) setGlobalData(res.data);
+      })
+      .catch((err) => {
+        console.error("Failed to load economic indices:", err);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedYear]);
 
   // 2. Fetch Heatmap Matrix
-  const fetchHeatmap = async () => {
-    setLoadingHeatmap(true);
-    try {
-      const res = await api.get("/economic-metrics/heatmap", {
+  useEffect(() => {
+    if (activeTab !== "heatmap") return;
+    let cancelled = false;
+    api
+      .get("/economic-metrics/heatmap", {
         params: {
           metric: heatmapMetric,
           preset: heatmapPreset,
           start_year: 2014,
           end_year: 2025,
         },
+      })
+      .then((res) => {
+        if (!cancelled) setHeatmapData(res.data);
+      })
+      .catch((err) => {
+        console.error("Failed to load heatmap:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHeatmap(false);
       });
-      setHeatmapData(res.data);
-    } catch (err) {
-      console.error("Failed to load heatmap:", err);
-    } finally {
-      setLoadingHeatmap(false);
-    }
-  };
-
-  useEffect(() => {
-    if (activeTab === "heatmap") {
-      fetchHeatmap();
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, heatmapMetric, heatmapPreset]);
 
   // Heatmap cell hover handlers
@@ -128,36 +115,37 @@ export const EconomicMetricsPage = () => {
   };
 
   // 3. Fetch Correlation or Bilateral Matrix
-  const fetchMatrixData = async () => {
-    setLoadingMatrix(true);
-    try {
-      if (matrixType === "correlation") {
-        const res = await api.get("/economic-metrics/correlation-matrix", {
-          params: {
-            metric: corrMetric,
-            preset: matrixPreset,
-          },
-        });
-        setCorrData(res.data);
-      } else {
-        const res = await api.get("/economic-metrics/bilateral-matrix", {
-          params: {
-            countries: "USA,CHN,DEU,IND,JPN,GBR,FRA,ITA,BRA,CAN",
-          },
-        });
-        setBilateralData(res.data);
-      }
-    } catch (err) {
-      console.error("Failed to load matrix data:", err);
-    } finally {
-      setLoadingMatrix(false);
-    }
-  };
-
   useEffect(() => {
-    if (activeTab === "matrix") {
-      fetchMatrixData();
-    }
+    if (activeTab !== "matrix") return;
+    let cancelled = false;
+    const req =
+      matrixType === "correlation"
+        ? api
+            .get("/economic-metrics/correlation-matrix", {
+              params: { metric: corrMetric, preset: matrixPreset },
+            })
+            .then((res) => {
+              if (!cancelled) setCorrData(res.data);
+            })
+        : api
+            .get("/economic-metrics/bilateral-matrix", {
+              params: { countries: "USA,CHN,DEU,IND,JPN,GBR,FRA,ITA,BRA,CAN" },
+            })
+            .then((res) => {
+              if (!cancelled) setBilateralData(res.data);
+            });
+
+    req
+      .catch((err) => {
+        console.error("Failed to load matrix data:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingMatrix(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [activeTab, matrixType, corrMetric, matrixPreset]);
 
   // Filter and sort country indices table
@@ -231,7 +219,7 @@ export const EconomicMetricsPage = () => {
   };
 
   // Color mapper helper for heatmap cells
-  const getCellColor = (val, metricType, minVal, maxVal, neutralVal) => {
+  const getCellColor = (val, metricType, minVal, maxVal, _neutralVal) => {
     if (metricType === "tbi") {
       // Diverging from -100 (crimson) to 0 (slate) to +100 (emerald)
       if (val >= 0) {

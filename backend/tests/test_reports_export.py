@@ -134,7 +134,8 @@ class TestExcelExport:
     def test_excel_export_country_with_prediction(self, admin_headers):
         """
         Admin exporting country-specific (USA) workbook with ML projections:
-        - Contains 4 tabs: Executive Summary, Historical Trajectory, ML Outlook, Methodology
+        - Contains 5 tabs: Executive Summary, Historical Trend, ML Predictive Outlook,
+          Risk & HS-2 Sectors, Methodology & Notes
         - Document size > 8 KB
         """
         payload = {
@@ -156,6 +157,8 @@ class TestExcelExport:
 
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             namelist = zf.namelist()
-            # 4 sheets expected
             sheets = [name for name in namelist if name.startswith("xl/worksheets/sheet")]
-            assert len(sheets) == 4, f"Expected 4 sheets in workbook with ML, found: {sheets}"
+            assert len(sheets) == 5, f"Expected 5 sheets in workbook with ML + Risk/HS-2, found: {sheets}"
+            wb_xml = zf.read("xl/workbook.xml").decode("utf-8")
+            assert "ML Predictive Outlook" in wb_xml
+            assert "Risk &amp; HS-2 Sectors" in wb_xml or "Risk & HS-2 Sectors" in wb_xml

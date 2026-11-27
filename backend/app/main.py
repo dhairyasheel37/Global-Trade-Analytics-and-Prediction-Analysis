@@ -1,7 +1,11 @@
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.config import APP_ENV, CORS_ORIGINS, IS_DEFAULT_SECRET
 
 from app.api.health import router as health_router
 from app.api.data import router as data_router
@@ -21,8 +25,14 @@ from app.api.map import router as map_router
 from app.api.economic_metrics import router as economic_metrics_router
 from app.api.simulator import router as simulator_router
 from app.api.alerts import router as alerts_router
+from app.api.commodities import router as commodities_router
+from app.api.copilot import router as copilot_router
+from app.api.toolkit import router as toolkit_router
+from app.api.workspace import router as workspace_router
 from app.database import init_db, SessionLocal
 from app.services.sync_service import sync_service
+from app.services.seed_analytics_data import seed_all_analytics_data
+from app.services.seed_product_data import seed_product_module_data
 from app.utils.auth import seed_default_users
 from app.utils.logger import logger
 
@@ -32,16 +42,25 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing Global Trade Analysis Backend Service...")
     init_db()
     
-    # Seed default user accounts
+    # Seed default user accounts and analytics benchmark data
     db = SessionLocal()
     try:
         seed_default_users(db)
+        seed_all_analytics_data(db)
+        seed_product_module_data(db)
     finally:
         db.close()
 
     # Start automated UN Comtrade background sync scheduler only if enabled (default OFF)
     if os.getenv("ENABLE_SYNC_SCHEDULER") == "1":
         sync_service.start_scheduler()
+
+    if IS_DEFAULT_SECRET and APP_ENV in ("production", "prod", "staging"):
+        logger.warning(
+            "[SECURITY] Default development JWT_SECRET_KEY is active in '%s' mode. "
+            "Configure a strong random JWT_SECRET_KEY environment variable immediately.",
+            APP_ENV,
+        )
 
     logger.info("Application startup complete.")
     yield
@@ -56,14 +75,29 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for frontend integration
+# Enable strict CORS for frontend integration (credentials disabled if wildcard configured)
+_has_wildcard = "*" in CORS_ORIGINS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS if not _has_wildcard else ["*"],
+    allow_credentials=not _has_wildcard,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
+
+
+@app.middleware("http")
+async def add_security_and_timing_headers(request: Request, call_next):
+    request_id = uuid.uuid4().hex[:12]
+    start_ts = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = round((time.perf_counter() - start_ts) * 1000.0, 2)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Process-Time-Ms"] = str(elapsed_ms)
+    return response
 
 # Mount API routers
 app.include_router(health_router, prefix="/api")
@@ -84,6 +118,10 @@ app.include_router(map_router, prefix="/api")
 app.include_router(economic_metrics_router, prefix="/api")
 app.include_router(simulator_router, prefix="/api")
 app.include_router(alerts_router, prefix="/api")
+app.include_router(commodities_router, prefix="/api")
+app.include_router(copilot_router, prefix="/api")
+app.include_router(toolkit_router, prefix="/api")
+app.include_router(workspace_router, prefix="/api")
 
 @app.get("/")
 def root():

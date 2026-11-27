@@ -29,7 +29,9 @@ from app.api.trade_analysis import (
     get_trade_analysis_import_export,
 )
 from app.api.country_analysis import get_country_profile
-from app.api.product_analysis import get_product_profile
+from app.services.macro_profile_service import get_macro_total_profile
+from app.services.concentration_service import compute_country_concentration_risk
+from app.services.product_service import get_categories_list, get_summary_kpis
 from app.api.prediction import run_prediction_logic
 from app.services.pdf_report_generator import generate_pdf_report
 from app.services.excel_report_generator import generate_excel_report
@@ -115,14 +117,13 @@ def generate_report(
         except HTTPException:
             country_profile = None
 
-    # 5. Product Analysis profile (reflecting single-product 'TOTAL' dataset)
+    # 5. Macro TOTAL aggregate profile (strict Pipeline A)
     try:
-        product_profile = get_product_profile(
-            product="TOTAL",
+        product_profile = get_macro_total_profile(
+            db=db,
+            reporter=reporter_clean,
             start_year=payload.start_year,
             end_year=payload.end_year,
-            db=db,
-            current_user=current_user,
         )
     except HTTPException:
         product_profile = None
@@ -158,7 +159,44 @@ def generate_report(
         current_user=current_user,
     )
 
-    # 8. Determine dynamic report title
+    # 8. Optional TCRI Concentration Risk & Top HS-2 Commodity Chapters Enrichment
+    concentration_risk = None
+    if reporter_clean:
+        try:
+            concentration_risk = compute_country_concentration_risk(
+                db,
+                reporter_clean,
+                year=payload.end_year or 2024,
+            )
+        except Exception as e:
+            logger.warning(f"Concentration risk enrichment skipped: {e}")
+
+    hs2_breakdown: List[dict] = []
+    try:
+        for cat in get_categories_list(db):
+            hs2_kpi = get_summary_kpis(
+                db,
+                commodity_code=cat["hs2_code"],
+                reporter=reporter_clean or "ALL",
+                start_year=payload.start_year,
+                end_year=payload.end_year,
+            )
+            if not hs2_kpi.get("no_data") and hs2_kpi.get("total_trade", 0.0) > 0:
+                hs2_breakdown.append({
+                    "hs2_code": cat["hs2_code"],
+                    "category_name": cat["category_name"],
+                    "total_exports": float(hs2_kpi["total_exports"]),
+                    "total_imports": float(hs2_kpi["total_imports"]),
+                    "total_trade": float(hs2_kpi["total_trade"]),
+                    "trade_balance": float(hs2_kpi["trade_balance"]),
+                    "data_provenance": hs2_kpi.get("data_provenance", "ESTIMATED_SECTOR_BENCHMARK"),
+                })
+        hs2_breakdown.sort(key=lambda x: x["total_trade"], reverse=True)
+        hs2_breakdown = hs2_breakdown[:6]
+    except Exception as e:
+        logger.warning(f"HS-2 breakdown enrichment skipped: {e}")
+
+    # 9. Determine dynamic report title
     if country_profile and country_profile.reporter_name:
         report_title = f"{country_profile.reporter_name} Trade & Economic Profile Report"
     elif reporter_clean:
@@ -177,6 +215,8 @@ def generate_report(
         product_profile=product_profile,
         prediction=prediction,
         yearly_trend=yearly_trend,
+        concentration_risk=concentration_risk,
+        hs2_breakdown=hs2_breakdown or None,
     )
 
 

@@ -1,39 +1,61 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import api from "../api/client";
-
-const AuthContext = createContext(null);
+import { AuthContext } from "./useAuth";
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem("trade_auth_token") || null);
+  const [token, setToken] = useState(() => localStorage.getItem("trade_auth_token") || null);
   const [loading, setLoading] = useState(true);
+
+  // Listen for 401 token-expiry notifications from axios client
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener("trade-auth-expired", handleExpired);
+    return () => window.removeEventListener("trade-auth-expired", handleExpired);
+  }, []);
 
   // Fetch current user details whenever token changes
   useEffect(() => {
-    const fetchCurrentUser = async () => {
-      if (!token) {
-        setUser(null);
-        setLoading(false);
-        return;
-      }
+    let cancelled = false;
+    if (!token) {
+      Promise.resolve().then(() => {
+        if (!cancelled) {
+          setUser(null);
+          setLoading(false);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
 
-      try {
-        const response = await api.get("/auth/me");
-        setUser(response.data);
-      } catch (err) {
+    api
+      .get("/auth/me")
+      .then((response) => {
+        if (!cancelled) setUser(response.data);
+      })
+      .catch((err) => {
         console.error("Auth validation failed:", err.response?.data || err.message);
         localStorage.removeItem("trade_auth_token");
-        setToken(null);
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
-    };
+        if (!cancelled) {
+          setToken(null);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    fetchCurrentUser();
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
 
-  const login = async (username, password) => {
+  const login = useCallback(async (username, password) => {
     try {
       const response = await api.post("/auth/login", { username, password });
       const { access_token, user: userData } = response.data;
@@ -46,9 +68,9 @@ export const AuthProvider = ({ children }) => {
         err.response?.data?.detail || "Network error. Please check your connection to the server.";
       return { success: false, error: errorMsg };
     }
-  };
+  }, []);
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await api.post("/auth/logout");
     } catch (err) {
@@ -58,7 +80,15 @@ export const AuthProvider = ({ children }) => {
       setToken(null);
       setUser(null);
     }
-  };
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const response = await api.post("/auth/change-password", {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+    return response.data;
+  }, []);
 
   return (
     <AuthContext.Provider
@@ -70,17 +100,10 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         logout,
+        changePassword,
       }}
     >
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
 };

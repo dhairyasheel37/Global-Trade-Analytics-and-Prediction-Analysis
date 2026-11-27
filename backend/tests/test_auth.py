@@ -151,16 +151,25 @@ def test_logout_endpoint(client):
 
 def test_phase1_endpoints_remain_functional(client):
     """Verify Phase 1 endpoints are completely intact and working."""
+    from app.database import SessionLocal
+    from app.models import TradeRecord
+    from sqlalchemy import func
+
+    db = SessionLocal()
+    expected_total = db.query(func.count(TradeRecord.id)).scalar()
+    db.close()
+
     # /api/health
     res_health = client.get("/api/health")
     assert res_health.status_code == 200
     assert res_health.json()["status"] == "healthy"
-    assert res_health.json()["total_records"] == 3925
+    assert res_health.json()["total_records"] == expected_total
+    assert res_health.json()["total_records"] >= 3925
 
     # /api/data/summary
     res_summary = client.get("/api/data/summary")
     assert res_summary.status_code == 200
-    assert res_summary.json()["total_records"] == 3925
+    assert res_summary.json()["total_records"] == expected_total
     assert res_summary.json()["unique_counts"]["reporters"] == 190
 
     # /api/data/sample

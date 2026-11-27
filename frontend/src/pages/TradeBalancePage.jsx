@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   Scale,
   ArrowUpRight,
@@ -11,9 +12,7 @@ import {
   Globe2,
   GitCompare,
   Check,
-  X,
   TrendingUp,
-  BarChart3,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -28,17 +27,7 @@ import {
   BarChart,
 } from "recharts";
 
-// Formatter for large monetary numbers
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const TradeBalancePage = () => {
   // Filter Options State
@@ -99,10 +88,8 @@ export const TradeBalancePage = () => {
   }, []);
 
   // 2. Fetch Trade Balance Summary & Yearly Series
-  const fetchBalanceData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+  useEffect(() => {
+    let cancelled = false;
     const params = {};
     if (appliedParams.reporter && appliedParams.reporter !== "GLOBAL" && appliedParams.reporter !== "ALL") {
       params.reporter = appliedParams.reporter;
@@ -110,57 +97,63 @@ export const TradeBalancePage = () => {
     if (appliedParams.start_year) params.start_year = appliedParams.start_year;
     if (appliedParams.end_year) params.end_year = appliedParams.end_year;
 
-    try {
-      const [sumRes, yrRes] = await Promise.all([
-        api.get("/trade-balance/summary", { params }),
-        api.get("/trade-balance/by-year", { params }),
-      ]);
+    Promise.all([
+      api.get("/trade-balance/summary", { params }),
+      api.get("/trade-balance/by-year", { params }),
+    ])
+      .then(([sumRes, yrRes]) => {
+        if (cancelled) return;
+        setSummary(sumRes.data);
+        setYearlyData(yrRes.data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Trade balance fetch error:", err);
+        setError(
+          err.response?.data?.detail || "Failed to load trade balance data. Please check connection."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-      setSummary(sumRes.data);
-      setYearlyData(yrRes.data);
-    } catch (err) {
-      console.error("Trade balance fetch error:", err);
-      setError(
-        err.response?.data?.detail || "Failed to load trade balance data. Please check connection."
-      );
-    } finally {
-      setLoading(false);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [appliedParams]);
 
   // 3. Fetch Country Comparison
-  const fetchCountryComparison = useCallback(async () => {
+  useEffect(() => {
     if (compareSelection.length < 2 || compareSelection.length > 5) return;
+    let cancelled = false;
 
-    setLoadingCompare(true);
-    setCompareError(null);
-
-    const params = {
-      reporters: compareSelection.join(","),
-    };
+    const params = { reporters: compareSelection.join(",") };
     if (appliedParams.start_year) params.start_year = appliedParams.start_year;
     if (appliedParams.end_year) params.end_year = appliedParams.end_year;
 
-    try {
-      const res = await api.get("/trade-balance/compare-countries", { params });
-      setCompareResults(res.data);
-    } catch (err) {
-      console.error("Comparison fetch error:", err);
-      setCompareError(
-        err.response?.data?.detail || "Failed to load comparison data. Please verify selections."
-      );
-    } finally {
-      setLoadingCompare(false);
-    }
+    api
+      .get("/trade-balance/compare-countries", { params })
+      .then((res) => {
+        if (cancelled) return;
+        setCompareResults(res.data);
+        setCompareError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Comparison fetch error:", err);
+        setCompareError(
+          err.response?.data?.detail || "Failed to load comparison data. Please verify selections."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCompare(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [compareSelection, appliedParams.start_year, appliedParams.end_year]);
-
-  useEffect(() => {
-    fetchBalanceData();
-  }, [fetchBalanceData]);
-
-  useEffect(() => {
-    fetchCountryComparison();
-  }, [fetchCountryComparison]);
 
   // Form Handlers
   const handleApply = (e) => {

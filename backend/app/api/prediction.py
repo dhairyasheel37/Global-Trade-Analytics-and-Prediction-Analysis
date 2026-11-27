@@ -1,4 +1,6 @@
-from typing import Optional, List, Dict, Any
+import time
+from threading import Lock
+from typing import Optional, List, Dict, Any, Tuple
 from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case, and_, or_
@@ -16,6 +18,12 @@ from app.schemas import PredictionRequest, PredictionResponse
 from app.ml.prediction import train_and_forecast_pipeline
 
 router = APIRouter(prefix="/prediction", tags=["Machine Learning Prediction"])
+
+# Thread-safe TTL prediction cache keyed by query tuple + live dataset row count
+_PREDICTION_CACHE: Dict[Tuple, Tuple[float, PredictionResponse]] = {}
+_CACHE_LOCK = Lock()
+_CACHE_TTL_SECONDS = 900.0
+_CACHE_MAX_ENTRIES = 64
 
 
 def run_prediction_logic(
@@ -83,6 +91,14 @@ def run_prediction_logic(
     )
 
     raw_data = [{"year": int(r.year), "value": float(r.value or 0.0)} for r in rows]
+    series_sig = tuple((d["year"], round(d["value"], 2)) for d in raw_data)
+    cache_key = (reporter_iso, flow_clean, forecast_years, start_year, end_year, series_sig)
+
+    now = time.monotonic()
+    with _CACHE_LOCK:
+        cached = _PREDICTION_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+            return cached[1]
 
     pipeline_res = train_and_forecast_pipeline(raw_data, forecast_horizon=forecast_years)
 
@@ -106,7 +122,7 @@ def run_prediction_logic(
             error_message=pipeline_res.get("error_message", "Insufficient historical data for reliable prediction."),
         )
 
-    return PredictionResponse(
+    response = PredictionResponse(
         reporter=reporter_iso,
         reporter_name=reporter_name,
         flow=flow_clean,
@@ -124,6 +140,14 @@ def run_prediction_logic(
         success=True,
         error_message=None,
     )
+
+    with _CACHE_LOCK:
+        if len(_PREDICTION_CACHE) >= _CACHE_MAX_ENTRIES:
+            oldest_key = next(iter(_PREDICTION_CACHE))
+            _PREDICTION_CACHE.pop(oldest_key, None)
+        _PREDICTION_CACHE[cache_key] = (now, response)
+
+    return response
 
 
 @router.get("/predict", response_model=PredictionResponse)

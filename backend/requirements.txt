@@ -13,5 +13,6 @@ bcrypt>=4.0.0
 PyJWT>=2.8.0
 python-multipart>=0.0.9
 openpyxl>=3.1.0
+xlsxwriter>=3.2.0
 scipy>=1.12.0
 python-pptx>=1.0.0

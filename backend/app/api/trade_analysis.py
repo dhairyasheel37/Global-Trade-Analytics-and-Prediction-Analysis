@@ -22,6 +22,8 @@ from app.schemas import (
     TopPartnerItem,
     TopProductItem,
 )
+from app.services.network_service import get_bilateral_network_graph
+from app.services.anomaly_service import detect_historical_trade_anomalies
 
 router = APIRouter(prefix="/trade-analysis", tags=["Trade Analysis"])
 
@@ -338,14 +340,16 @@ def get_trade_analysis_partners(
     """
     Returns ranked partner economies for the current filtered slice.
     """
+    is_all_partners = (partner is None or str(partner).strip().upper() in ("ALL", "BILATERAL", "ALL_PARTNERS"))
     base_query = get_trade_v2_base_query(
         db,
         reporter=reporter,
         flow=flow,
         start_year=start_year,
         end_year=end_year,
-        partner=partner,
+        partner=partner if not is_all_partners else "BILATERAL",
         product=product,
+        bilateral_only=is_all_partners,
     )
 
     rows = (
@@ -368,6 +372,34 @@ def get_trade_analysis_partners(
         .all()
     )
 
+    # Fallback to World baseline if no bilateral corridor records exist for the filter
+    if not rows and is_all_partners:
+        fallback_query = get_trade_v2_base_query(
+            db,
+            reporter=reporter,
+            flow=flow,
+            start_year=start_year,
+            end_year=end_year,
+        )
+        rows = (
+            fallback_query.with_entities(
+                PartnerCountry.iso_code.label("partner_iso"),
+                PartnerCountry.country_name.label("partner_desc"),
+                func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("trade_value"),
+                func.coalesce(
+                    func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)),
+                    0.0,
+                ).label("export_val"),
+                func.coalesce(
+                    func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)),
+                    0.0,
+                ).label("import_val"),
+            )
+            .group_by(PartnerCountry.iso_code, PartnerCountry.country_name)
+            .limit(limit)
+            .all()
+        )
+
     total_trade = sum(float(r.trade_value or 0.0) for r in rows)
     results = []
     for r in rows:
@@ -384,6 +416,8 @@ def get_trade_analysis_partners(
             )
         )
     return results
+
+
 
 
 @router.get("/products", response_model=List[TopProductItem])
@@ -447,3 +481,50 @@ def get_trade_analysis_products(
             )
         )
     return results
+
+
+@router.get("/network-graph")
+def get_network_graph(
+    year: int = Query(2024, ge=2014, le=2025, description="Year for bilateral network analysis"),
+    min_volume_b: float = Query(2.0, ge=0.0, description="Minimum trade threshold in Billions USD"),
+    group: str = Query("all", description="Country group: 'all', 'g20', 'brics'"),
+    limit_nodes: int = Query(35, ge=5, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Returns nodes and directed edges for bilateral merchandise flows for D3 force-directed visualization.
+    """
+    return get_bilateral_network_graph(
+        db,
+        year=year,
+        min_volume_b=min_volume_b,
+        group=group,
+        limit_nodes=limit_nodes,
+    )
+
+
+@router.get("/anomalies")
+def get_trade_anomalies(
+    reporter: str = Query("USA", description="Reporter ISO code"),
+    flow: str = Query("X", description="Flow Code: 'X' for Exports, 'M' for Imports"),
+    threshold_z: float = Query(1.65, ge=0.5, le=5.0, description="Z-score threshold for outlier detection"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Scans historical trade time-series (2014-2025) and tags statistical anomalies with macroeconomic disruptions.
+    """
+    if not reporter or not reporter.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Reporter ISO code is required.",
+        )
+    return detect_historical_trade_anomalies(
+        db,
+        reporter_iso=reporter,
+        flow_code=flow,
+        threshold_z=threshold_z,
+    )
+
+

@@ -47,12 +47,21 @@ class TestAboutDatasetStats:
         assert res.status_code == 200
 
     def test_about_dataset_stats_matches_db_reality(self, trader_headers):
-        """Dynamic values must match database reality."""
+        """Dynamic values must match live database reality (Pipeline A trade_records)."""
+        from app.database import SessionLocal
+        from app.models import TradeRecord
+        from sqlalchemy import func
+
+        db = SessionLocal()
+        expected_total = db.query(func.count(TradeRecord.id)).scalar()
+        db.close()
+
         res = client.get("/api/about/dataset-stats", headers=trader_headers)
         assert res.status_code == 200
         data = res.json()
 
-        assert data["total_records"] == 3925
+        assert data["total_records"] >= 3925
+        assert data["total_records"] == expected_total
         assert data["year_range"]["start_year"] == 2014
         assert data["year_range"]["end_year"] == 2025
         assert data["reporter_count"] == 190

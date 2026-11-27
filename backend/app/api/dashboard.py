@@ -35,73 +35,33 @@ def get_dashboard_scope(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns the dynamic scope of the dataset:
-    - Counts of reporters with granular data vs World/TOTAL only
-    - Names of granular reporters, distinct partners, and distinct products
-    - Dynamically compiled human-readable notice message
+    Returns the dynamic scope of the Pipeline A macro dataset:
+    - Count of reporting economies & distinct bilateral partners
+    - Distinct commodity coverage and notice message
     """
-    world_c = db.query(Country).filter(Country.iso_code == "W00").first()
-    world_id = world_c.country_id if world_c else -1
-
-    total_p = db.query(Product).filter(Product.product_code == "TOTAL").first()
-    total_id = total_p.product_id if total_p else -1
-
-    granular_rep_ids = [
-        r[0]
-        for r in db.query(distinct(TradeRecordV2.reporter_id))
-        .filter(TradeRecordV2.partner_id != world_id, TradeRecordV2.product_id != total_id)
-        .all()
-    ]
-
-    granular_reporters_rows = (
-        db.query(Country.country_name)
-        .filter(Country.country_id.in_(granular_rep_ids))
-        .order_by(Country.country_name.asc())
-        .all()
-    )
-    granular_reporters = [r[0] for r in granular_reporters_rows]
-
     total_reporters_count = (
         db.query(func.count(distinct(TradeRecordV2.reporter_id))).scalar() or 0
     )
-    granular_reporters_count = len(granular_reporters)
-    aggregate_only_count = total_reporters_count - granular_reporters_count
+    granular_reporters_count = 0
+    granular_reporters: List[str] = []
+    aggregate_only_count = total_reporters_count
 
-    # Distinct non-World partners in granular bilateral records
+    # Distinct non-World bilateral partners
     partner_rows = (
         db.query(Country.country_name)
         .join(TradeRecordV2, TradeRecordV2.partner_id == Country.country_id)
-        .filter(Country.iso_code != "W00", TradeRecordV2.product_id != total_id)
+        .filter(Country.iso_code != "W00")
         .distinct()
         .order_by(Country.country_name.asc())
         .all()
     )
     distinct_partners = [r[0] for r in partner_rows]
+    distinct_products = ["All Commodities (Macro Total)"]
 
-    # Distinct non-TOTAL products in granular bilateral records
-    product_rows = (
-        db.query(Product.product_name)
-        .join(TradeRecordV2, TradeRecordV2.product_id == Product.product_id)
-        .filter(Product.product_code != "TOTAL", TradeRecordV2.partner_id != world_id)
-        .distinct()
-        .order_by(Product.product_name.asc())
-        .all()
+    notice = (
+        f"Unified macroeconomic trade dataset covering {total_reporters_count} global economies. "
+        f"All records represent authoritative total merchandise trade flows (2014–2025)."
     )
-    distinct_products = [r[0] for r in product_rows]
-
-    if granular_reporters_count > 0:
-        rep_names_str = ", ".join(granular_reporters)
-        notice = (
-            f"Granular partner- and product-level data is available for {granular_reporters_count} "
-            f"of {total_reporters_count} reporters ({rep_names_str}), covering "
-            f"{len(distinct_partners)} partner countries and {len(distinct_products)} product categories. "
-            f"The remaining {aggregate_only_count} reporters have only aggregate World/TOTAL data."
-        )
-    else:
-        notice = (
-            f"Unified macroeconomic trade dataset covering all {total_reporters_count} global economies. "
-            f"All records represent authoritative total merchandise trade flows (2014–2025)."
-        )
 
     return ScopeNoticeResponse(
         granular_reporters_count=granular_reporters_count,
@@ -110,7 +70,7 @@ def get_dashboard_scope(
         total_reporters_count=total_reporters_count,
         distinct_partners_count=len(distinct_partners),
         distinct_partners=distinct_partners,
-        distinct_products_count=len(distinct_products),
+        distinct_products_count=1,
         distinct_products=distinct_products,
         notice=notice,
     )
@@ -513,18 +473,8 @@ def get_filter_options(
         PartnerOption(iso=r[0], desc=r[1]) for r in partner_rows
     ]
 
-    # Products (distinct non-TOTAL products from trade_records_v2)
-    product_rows = (
-        db.query(Product.product_code, Product.product_name)
-        .join(TradeRecordV2, TradeRecordV2.product_id == Product.product_id)
-        .filter(Product.product_code != "TOTAL")
-        .distinct()
-        .order_by(Product.product_name.asc())
-        .all()
-    )
-    products = [ProductOption(code="ALL", desc="All Commodities (TOTAL aggregate)")] + [
-        ProductOption(code=r[0], desc=r[1]) for r in product_rows
-    ]
+    # Products: strictly Macro Total aggregate
+    products = [ProductOption(code="TOTAL", desc="All Commodities (Macro Total)")]
 
     return FilterOptionsResponse(
         reporters=reporters,

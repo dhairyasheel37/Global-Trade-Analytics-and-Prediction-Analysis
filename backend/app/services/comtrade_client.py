@@ -23,11 +23,7 @@ DEFAULT_HEADERS = {
 }
 
 COMMODITY_DESCRIPTIONS = {
-    "TOTAL": "All Commodities",
-    "30": "Pharmaceutical products",
-    "84": "Machinery and mechanical appliances",
-    "85": "Electrical machinery and equipment",
-    "87": "Vehicles and parts thereof",
+    "TOTAL": "All Commodities (Macro Total)",
 }
 
 FLOW_DESCRIPTIONS = {
@@ -160,7 +156,10 @@ class ComtradeAPIClient:
         partner_codes = partner_codes or ["0"]  # 0 = World
         years = years or [2024]
         flows = flows or ["M", "X"]
-        cmd_codes = cmd_codes or ["TOTAL"]
+        # Strictly enforce TOTAL aggregate commodity code in macro analytics mode
+        if cmd_codes and any(str(c).strip().upper() != "TOTAL" for c in cmd_codes):
+            logger.warning(f"cmd_codes {cmd_codes} contains non-TOTAL codes. Enforcing strictly ['TOTAL'].")
+        cmd_codes = ["TOTAL"]
 
         all_records: List[Dict[str, Any]] = []
 
@@ -256,9 +255,17 @@ class ComtradeAPIClient:
                 flow_code = flow_map.get(flow_code, "M")
             flow_desc = FLOW_DESCRIPTIONS.get(flow_code, "Import" if flow_code == "M" else "Export")
 
-            # Commodity
-            cmd_code = str(raw.get("cmdCode") or "TOTAL").strip()
-            cmd_desc = raw.get("cmdDesc") or COMMODITY_DESCRIPTIONS.get(cmd_code, f"Commodity {cmd_code}")
+            # Commodity validation: strictly accept TOTAL and reject all granular codes
+            raw_cmd = str(raw.get("cmdCode") or "").strip().upper()
+            if raw_cmd != "TOTAL":
+                logger.warning(
+                    f"Rejecting non-TOTAL UN Comtrade observation (cmdCode='{raw_cmd}'). "
+                    "The platform strictly operates on 'TOTAL' commodity aggregate."
+                )
+                return None
+
+            cmd_code = "TOTAL"
+            cmd_desc = "All Commodities (Macro Total)"
 
             # Trade values
             primary_val = float(raw.get("primaryValue") or raw.get("tradeValue") or 0.0)
@@ -278,6 +285,7 @@ class ComtradeAPIClient:
                 "flowDesc": flow_desc,
                 "cmdCode": cmd_code,
                 "cmdDesc": cmd_desc,
+                "product_level": "TOTAL",
                 "primaryValue": primary_val,
                 "cifvalue": cif_val,
                 "fobvalue": fob_val,

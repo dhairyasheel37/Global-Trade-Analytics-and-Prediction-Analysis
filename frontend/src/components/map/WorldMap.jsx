@@ -47,22 +47,6 @@ export const WorldMap = ({
     }));
   }, [projection]);
 
-  // Dynamic Color Quantiles for Active Metric
-  const colorScales = useMemo(() => {
-    const values = [];
-    countriesData.forEach((c) => {
-      if (activeMetric === "trade_balance") {
-        values.push(c.trade_balance);
-      } else {
-        const val = c[activeMetric] || 0;
-        if (val > 0) values.push(val);
-      }
-    });
-
-    values.sort((a, b) => a - b);
-    return values;
-  }, [countriesData, activeMetric]);
-
   // Compute fill color for a given country ISO
   const getCountryFill = useCallback(
     (iso) => {
@@ -228,7 +212,7 @@ export const WorldMap = ({
             transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}
             style={{ transition: isDragging ? "none" : "transform 0.15s ease-out" }}
           >
-            {featurePaths.map(({ iso, name, d, isMicro }) => {
+            {featurePaths.map(({ iso, name, d }) => {
               if (!d) return null;
               const isSelected = selectedCountryIso === iso;
               const isHovered = hoveredCountry?.iso_code === iso;

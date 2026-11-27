@@ -26,10 +26,13 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 def init_db() -> None:
-    """Initializes the database schema if not already present."""
+    """Initializes the database schema and runs additive idempotent migrations."""
+    from .services.migration_service import run_migrations
+
     logger.info(f"Initializing database at: {DB_PATH}")
     Base.metadata.create_all(bind=engine)
-    logger.info("Database tables and indexes verified.")
+    run_migrations(engine)
+    logger.info("Database tables, migrations, and indexes verified.")
 
 def get_db() -> Generator[Session, None, None]:
     """Dependency for providing a transactional database session per request."""

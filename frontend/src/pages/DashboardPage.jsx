@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   DollarSign,
   ArrowUpRight,
@@ -11,13 +12,12 @@ import {
   FileSpreadsheet,
   Filter,
   RotateCcw,
-  Info,
-  X,
   AlertCircle,
   TrendingUp,
   BarChart3,
   PieChart as PieIcon,
   Layers,
+  Star,
 } from "lucide-react";
 import ScopeNoticeBanner from "../components/ScopeNoticeBanner";
 import {
@@ -36,17 +36,7 @@ import {
   Legend,
 } from "recharts";
 
-// Currency Formatter for Large Numbers (Trillions, Billions, Millions)
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 const FLOW_COLORS = {
   M: "#3b82f6", // Blue for Imports
@@ -87,16 +77,25 @@ export const DashboardPage = () => {
   const [flowDistribution, setFlowDistribution] = useState([]);
   const [tradeBalanceByYear, setTradeBalanceByYear] = useState([]);
 
-  // UI States
+  // UI States & Pinned Watchlists
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [showNotice, setShowNotice] = useState(true);
+  const [watchlist, setWatchlist] = useState([]);
 
-  // 1. Fetch Filter Options on Initial Mount
+  // 1. Fetch Filter Options & Watchlist on Initial Mount
   useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/workspace/watchlists")
+      .then((res) => {
+        if (!cancelled && Array.isArray(res.data)) setWatchlist(res.data);
+      })
+      .catch(() => {});
+
     const fetchOptions = async () => {
       try {
         const res = await api.get("/dashboard/filter-options");
+        if (cancelled) return;
         setFilterOptions(res.data);
         if (res.data.years.length > 0) {
           setStartYear(res.data.years[0]);
@@ -112,13 +111,14 @@ export const DashboardPage = () => {
       }
     };
     fetchOptions();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // 2. Fetch Dashboard Data based on Applied Filters
-  const fetchDashboardData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+  useEffect(() => {
+    let cancelled = false;
     const params = {};
     if (appliedFilters.reporter && appliedFilters.reporter !== "ALL") {
       params.reporter = appliedFilters.reporter;
@@ -126,49 +126,42 @@ export const DashboardPage = () => {
     if (appliedFilters.flow && appliedFilters.flow !== "ALL") {
       params.flow = appliedFilters.flow;
     }
-    if (appliedFilters.start_year) {
-      params.start_year = appliedFilters.start_year;
-    }
-    if (appliedFilters.end_year) {
-      params.end_year = appliedFilters.end_year;
-    }
+    if (appliedFilters.start_year) params.start_year = appliedFilters.start_year;
+    if (appliedFilters.end_year) params.end_year = appliedFilters.end_year;
 
-    try {
-      const [
-        kpiRes,
-        tradeYearRes,
-        importExportRes,
-        topRepRes,
-        flowDistRes,
-        balanceYearRes,
-      ] = await Promise.all([
-        api.get("/dashboard/kpis", { params }),
-        api.get("/dashboard/trade-by-year", { params }),
-        api.get("/dashboard/import-export-by-year", { params }),
-        api.get("/dashboard/top-reporters", { params: { ...params, limit: 10 } }),
-        api.get("/dashboard/flow-distribution", { params }),
-        api.get("/dashboard/trade-balance-by-year", { params }),
-      ]);
+    Promise.all([
+      api.get("/dashboard/kpis", { params }),
+      api.get("/dashboard/trade-by-year", { params }),
+      api.get("/dashboard/import-export-by-year", { params }),
+      api.get("/dashboard/top-reporters", { params: { ...params, limit: 10 } }),
+      api.get("/dashboard/flow-distribution", { params }),
+      api.get("/dashboard/trade-balance-by-year", { params }),
+    ])
+      .then(([kpiRes, tradeYearRes, importExportRes, topRepRes, flowDistRes, balanceYearRes]) => {
+        if (cancelled) return;
+        setKpis(kpiRes.data);
+        setTradeByYear(tradeYearRes.data);
+        setImportExportByYear(importExportRes.data);
+        setTopReporters(topRepRes.data);
+        setFlowDistribution(flowDistRes.data);
+        setTradeBalanceByYear(balanceYearRes.data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Dashboard fetch error:", err);
+        setError(
+          err.response?.data?.detail || "Failed to load dashboard data. Please verify your connection."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-      setKpis(kpiRes.data);
-      setTradeByYear(tradeYearRes.data);
-      setImportExportByYear(importExportRes.data);
-      setTopReporters(topRepRes.data);
-      setFlowDistribution(flowDistRes.data);
-      setTradeBalanceByYear(balanceYearRes.data);
-    } catch (err) {
-      console.error("Dashboard fetch error:", err);
-      setError(
-        err.response?.data?.detail || "Failed to load dashboard data. Please verify your connection."
-      );
-    } finally {
-      setLoading(false);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [appliedFilters]);
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, [fetchDashboardData]);
 
   // Filter Handlers
   const handleApplyFilters = (e) => {
@@ -218,6 +211,36 @@ export const DashboardPage = () => {
 
       {/* Dataset Limitation Notice Banner */}
       <ScopeNoticeBanner />
+
+      {watchlist.length > 0 && (
+        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "8px", marginBottom: "14px", padding: "10px 14px", backgroundColor: "#111827", border: "1px solid #1e293b", borderRadius: "10px" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 700, color: "#fbbf24" }}>
+            <Star size={14} fill="#fbbf24" color="#fbbf24" /> Pinned Watchlist:
+          </span>
+          {watchlist.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setSelectedReporter(item.reporter_iso);
+                setAppliedFilters((prev) => ({ ...prev, reporter: item.reporter_iso }));
+              }}
+              style={{
+                padding: "4px 10px",
+                borderRadius: "999px",
+                border: "1px solid rgba(56,189,248,0.3)",
+                backgroundColor: appliedFilters.reporter === item.reporter_iso ? "#0284c7" : "#0f172a",
+                color: "#e2e8f0",
+                fontSize: "12px",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {item.label} ({item.reporter_iso})
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Global Filter Bar */}
       <div style={styles.filterCard}>

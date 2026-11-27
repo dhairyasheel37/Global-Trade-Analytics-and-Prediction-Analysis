@@ -1,7 +1,7 @@
 import React from "react";
 import { Globe2 } from "lucide-react";
 
-export const MapTooltip = ({ country, position, activeMetric }) => {
+export const MapTooltip = ({ country, position, activeMetric: _activeMetric }) => {
   if (!country) return null;
 
   const formatCurrency = (val) => {

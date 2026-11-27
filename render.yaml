@@ -14,6 +14,8 @@ services:
       mountPath: /app/data
       sizeGB: 5
     envVars:
+      - key: APP_ENV
+        value: production
       - key: DATA_DIR
         value: /app/data
       - key: DATABASE_URL
@@ -22,6 +24,8 @@ services:
         generateValue: true
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 60
+      - key: CORS_ORIGINS
+        value: https://global-trade-frontend.onrender.com,http://localhost:5173
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
@@ -46,7 +50,7 @@ services:
     plan: starter
     healthCheckPath: /health
     envVars:
-      - key: VITE_API_BASE_URL
+      - key: API_BASE_URL
         fromService:
           type: web
           name: global-trade-backend

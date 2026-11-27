@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
 import {
-  ShieldCheck, ArrowLeft, RefreshCw, UploadCloud, Database,
-  AlertTriangle, CheckCircle2, XCircle, FileText, BarChart2,
+  ShieldCheck, RefreshCw, UploadCloud, Database,
+  AlertTriangle, CheckCircle2, XCircle, FileText,
   HardDrive, Globe, Package, ArrowRightLeft, Calendar,
-  Users, Info, Layers, Check, Zap, Clock, Play, FileUp, Activity, X
+  Users, Info, Check, Zap, Clock, FileUp, Activity, X, UserPlus
 } from "lucide-react";
 import api from "../api/client";
 import ScopeNoticeBanner from "../components/ScopeNoticeBanner";
@@ -91,35 +90,73 @@ export const DataManagementPage = () => {
   const [syncMessage, setSyncMessage] = useState(null);
   const [syncError, setSyncError] = useState(null);
 
-  const fetchOverview = async () => {
-    setOverviewLoading(true);
-    setOverviewError(null);
-    try {
-      const r = await api.get("/admin/data/overview");
-      setOverview(r.data);
-    } catch (err) {
-      setOverviewError(err.response?.data?.detail || err.message || "Failed to load overview.");
-    } finally {
-      setOverviewLoading(false);
-    }
-  };
+  // Admin Users & Security Audit state
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [newUsername, setNewUsername] = useState("");
+  const [newUserPwd, setNewUserPwd] = useState("");
+  const [newUserRole, setNewUserRole] = useState("USER");
+  const [userActionMsg, setUserActionMsg] = useState(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
-  const fetchSyncStatus = async () => {
-    try {
-      const r = await api.get("/admin/data/sync/status");
-      setSyncStatus(r.data);
-    } catch (err) {
-      console.warn("Could not fetch sync status:", err.message);
-    }
-  };
-
-  const fetchAllData = async () => {
-    await Promise.all([fetchOverview(), fetchSyncStatus()]);
-  };
+  const fetchAllData = () => setRefreshNonce((n) => n + 1);
 
   useEffect(() => {
-    fetchAllData();
-  }, []);
+    let cancelled = false;
+    Promise.all([
+      api.get("/admin/data/overview"),
+      api.get("/admin/data/sync/status").catch(() => ({ data: null })),
+      api.get("/admin/users").catch(() => ({ data: [] })),
+      api.get("/admin/audit-logs?limit=15").catch(() => ({ data: [] })),
+    ])
+      .then(([ovRes, syncRes, usersRes, auditRes]) => {
+        if (cancelled) return;
+        setOverview(ovRes.data);
+        setOverviewError(null);
+        if (syncRes.data) setSyncStatus(syncRes.data);
+        setAdminUsers(usersRes.data || []);
+        setAuditLogs(auditRes.data || []);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setOverviewError(err.response?.data?.detail || err.message || "Failed to load overview.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setOverviewLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshNonce]);
+
+  const handleCreateAdminUser = async (e) => {
+    e.preventDefault();
+    setUserActionMsg(null);
+    try {
+      await api.post("/admin/users", {
+        username: newUsername,
+        password: newUserPwd,
+        role: newUserRole,
+      });
+      setNewUsername("");
+      setNewUserPwd("");
+      setUserActionMsg("User account provisioned.");
+      fetchAllData();
+    } catch (err) {
+      setUserActionMsg(err.response?.data?.detail || "Could not create user.");
+    }
+  };
+
+  const handleToggleUserStatus = async (u) => {
+    try {
+      await api.patch(`/admin/users/${u.id}`, { is_active: !u.is_active });
+      fetchAllData();
+    } catch (err) {
+      setUserActionMsg(err.response?.data?.detail || "Could not update user.");
+    }
+  };
 
   const handleTriggerSync = async () => {
     setSyncLoading(true);
@@ -433,7 +470,7 @@ export const DataManagementPage = () => {
               </div>
               <div style={styles.pillarTitle}>Active Dataset Completeness</div>
               <div style={styles.pillarDesc}>
-                {fmt(qs.total_missing_cells)} null cells across 5 optional fields out of {fmt(qs.total_active_cells || 87786)} total active cells (4,877 records × 18 columns).
+                {fmt(qs.total_missing_cells)} null cells across 5 optional fields out of {fmt(qs.total_active_cells || 0)} total active cells ({fmt(overview.total_active_records || overview.record_count)} records × {overview.column_count} columns).
               </div>
             </div>
           </div>
@@ -937,6 +974,108 @@ export const DataManagementPage = () => {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* ── User Management & Security Audit Trail (Admin) ──────────────── */}
+        <div style={styles.card}>
+          <div style={styles.sectionHeaderRow}>
+            <h2 style={styles.sectionTitle}>
+              <Users size={18} color="#38bdf8" /> User Accounts &amp; Security Audit Trail
+            </h2>
+          </div>
+
+          <form onSubmit={handleCreateAdminUser} style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: "14px" }}>
+            <input
+              type="text"
+              placeholder="New username (min 3 chars)"
+              value={newUsername}
+              onChange={(e) => setNewUsername(e.target.value)}
+              required
+              minLength={3}
+              style={{ flex: "1 1 180px", padding: "8px 10px", borderRadius: "6px", border: "1px solid #334155", backgroundColor: "#0b1120", color: "#f8fafc", fontSize: "13px" }}
+            />
+            <input
+              type="password"
+              placeholder="Initial password (min 8 chars)"
+              value={newUserPwd}
+              onChange={(e) => setNewUserPwd(e.target.value)}
+              required
+              minLength={8}
+              style={{ flex: "1 1 200px", padding: "8px 10px", borderRadius: "6px", border: "1px solid #334155", backgroundColor: "#0b1120", color: "#f8fafc", fontSize: "13px" }}
+            />
+            <select
+              value={newUserRole}
+              onChange={(e) => setNewUserRole(e.target.value)}
+              style={{ padding: "8px 10px", borderRadius: "6px", border: "1px solid #334155", backgroundColor: "#0b1120", color: "#f8fafc", fontSize: "13px" }}
+            >
+              <option value="USER">USER (Analyst)</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+            <button
+              type="submit"
+              style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "8px 14px", borderRadius: "6px", border: "none", backgroundColor: "#0284c7", color: "#ffffff", fontWeight: 600, fontSize: "13px", cursor: "pointer" }}
+            >
+              <UserPlus size={14} /> Provision User
+            </button>
+          </form>
+
+          {userActionMsg && (
+            <div style={{ fontSize: "12px", color: "#38bdf8", marginBottom: "10px" }}>{userActionMsg}</div>
+          )}
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "16px" }}>
+            <div style={styles.tableResponsive}>
+              <table style={{ ...styles.table, minWidth: "300px" }}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Username</th>
+                    <th style={styles.th}>Role</th>
+                    <th style={styles.th}>Status</th>
+                    <th style={styles.thRight}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {adminUsers.map((u) => (
+                    <tr key={u.id}>
+                      <td style={styles.td}><strong>{u.username}</strong></td>
+                      <td style={styles.td}>{u.role}</td>
+                      <td style={styles.td}>{u.is_active ? "Active" : "Disabled"}</td>
+                      <td style={styles.tdRight}>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleUserStatus(u)}
+                          style={{ background: "none", border: "1px solid #334155", borderRadius: "4px", color: "#94a3b8", padding: "3px 8px", fontSize: "11px", cursor: "pointer" }}
+                        >
+                          {u.is_active ? "Deactivate" : "Activate"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={styles.tableResponsive}>
+              <table style={{ ...styles.table, minWidth: "300px" }}>
+                <thead>
+                  <tr>
+                    <th style={styles.th}>Action</th>
+                    <th style={styles.th}>Actor</th>
+                    <th style={styles.th}>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditLogs.slice(0, 8).map((ev) => (
+                    <tr key={ev.id}>
+                      <td style={styles.td}><code style={styles.code}>{ev.action}</code></td>
+                      <td style={styles.td}>{ev.actor_username}</td>
+                      <td style={{ ...styles.td, color: "#94a3b8", fontSize: "12px" }}>{ev.details || ev.target || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>

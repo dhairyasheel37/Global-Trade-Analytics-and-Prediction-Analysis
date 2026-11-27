@@ -13,7 +13,15 @@ from typing import Dict, List, Any, Optional, Tuple
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import TradeRecordV2, TradeRecord, Country, Product, DataSyncLog
+from app.models import (
+    TradeRecordV2,
+    TradeRecord,
+    Country,
+    Product,
+    DataSyncLog,
+    BriefingSchedule,
+    AlertRule,
+)
 from app.services.comtrade_client import ComtradeAPIClient
 from app.utils.logger import logger
 
@@ -127,8 +135,13 @@ class DataSyncService:
                     part_desc = str(rec.get("partnerDesc") or ("World" if part_iso == "W00" else part_iso))
                     flow_code = str(rec["flowCode"]).strip().upper()
                     flow_name = str(rec.get("flowDesc") or ("Import" if flow_code == "M" else "Export"))
-                    cmd_code = str(rec.get("cmdCode") or "TOTAL").strip()
-                    cmd_desc = str(rec.get("cmdDesc") or "All Commodities")
+                    cmd_code = str(rec.get("cmdCode") or "").strip().upper()
+                    if cmd_code != "TOTAL":
+                        logger.warning(f"Rejecting non-TOTAL observation (cmdCode='{cmd_code}') during ingestion.")
+                        rejected_count += 1
+                        continue
+
+                    cmd_desc = str(rec.get("cmdDesc") or "All Commodities (Macro Total)")
                     primary_val = float(rec["primaryValue"])
 
                     # Resolve / Create foreign keys
@@ -260,7 +273,8 @@ class DataSyncService:
         reporters = reporters or ["IND", "USA", "CHN", "DEU"]
         years = years or [2024, 2025]
         flows = flows or ["M", "X"]
-        commodities = commodities or ["TOTAL"]
+        # Strictly enforce TOTAL aggregate in macro mode
+        commodities = ["TOTAL"]
 
         logger.info(f"Starting API Sync for reporters={reporters}, years={years}, flows={flows}...")
 
@@ -315,24 +329,76 @@ class DataSyncService:
         finally:
             self._is_running = False
 
+    def run_scheduled_tasks_once(self, db: Optional[Session] = None) -> Dict[str, Any]:
+        """
+        Executes due scheduled executive briefings (next_run_at <= now)
+        and evaluates active alert rules. Safe for deterministic testing or periodic loop ticks.
+        """
+        from app.services.briefing_scheduler import execute_briefing_dispatch
+        from app.services.alert_engine import evaluate_all_rules
+
+        owns_session = db is None
+        if owns_session:
+            db = SessionLocal()
+
+        dispatched_briefings = 0
+        alerts_triggered = 0
+        now = datetime.now(timezone.utc)
+
+        try:
+            active_schedules = (
+                db.query(BriefingSchedule)
+                .filter(BriefingSchedule.is_active == True)
+                .all()
+            )
+            for sched in active_schedules:
+                due_at = sched.next_run_at
+                if due_at is not None and due_at.tzinfo is None:
+                    due_at = due_at.replace(tzinfo=timezone.utc)
+                if due_at is None or due_at <= now:
+                    try:
+                        execute_briefing_dispatch(db, sched.id)
+                        dispatched_briefings += 1
+                    except Exception as sched_err:
+                        logger.error(f"Scheduled briefing #{sched.id} failed: {sched_err}")
+
+            active_rules_cnt = (
+                db.query(AlertRule).filter(AlertRule.is_active == True).count()
+            )
+            if active_rules_cnt > 0:
+                eval_res = evaluate_all_rules(db)
+                alerts_triggered = int(eval_res.get("alerts_triggered_count", 0))
+
+            return {
+                "dispatched_briefings": dispatched_briefings,
+                "alerts_triggered": alerts_triggered,
+                "checked_at": now.isoformat(),
+            }
+        finally:
+            if owns_session:
+                db.close()
+
     async def _scheduler_loop(self) -> None:
-        """Background asynchronous timer task running periodically."""
-        logger.info(f"Background Sync Cron Scheduler started (interval={self._sync_interval_hours}h).")
+        """Background asynchronous timer coordinating UN Comtrade syncs, due briefings, and alert sweeps."""
+        logger.info(f"Background Sync & Briefing Scheduler started (sync_interval={self._sync_interval_hours}h).")
+        tick_minutes = 0
         while True:
             try:
-                # Sleep in 60-second chunks so configuration changes take effect promptly
-                sleep_seconds = self._sync_interval_hours * 3600
-                logger.info(f"Scheduler waiting {self._sync_interval_hours} hours until next sync cycle...")
-                
-                # Check condition periodically
-                for _ in range(int(sleep_seconds // 60)):
-                    await asyncio.sleep(60)
-                    if not self._scheduler_enabled:
-                        break
+                await asyncio.sleep(60)
+                tick_minutes += 1
 
-                if self._scheduler_enabled and not self._is_running:
+                # Poll due executive briefings & alert rules every 5 minutes when enabled
+                if self._scheduler_enabled and (tick_minutes % 5 == 0):
+                    try:
+                        self.run_scheduled_tasks_once()
+                    except Exception as task_err:
+                        logger.error(f"Scheduled briefing/alert tick error: {task_err}")
+
+                if self._scheduler_enabled and not self._is_running and tick_minutes >= (self._sync_interval_hours * 60):
+                    tick_minutes = 0
                     logger.info("Cron schedule triggered: executing automated UN Comtrade sync...")
                     await self.execute_api_sync(sync_type="SCHEDULED_CRON")
+                    self.run_scheduled_tasks_once()
 
             except asyncio.CancelledError:
                 logger.info("Background Sync Cron Scheduler cancelled.")

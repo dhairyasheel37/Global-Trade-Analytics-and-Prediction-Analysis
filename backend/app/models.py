@@ -24,6 +24,7 @@ class User(Base):
     username = Column(String(50), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False, default="USER")  # "ADMIN" or "USER"
+    is_active = Column(Boolean, default=True, nullable=False)
     createdAt = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     def to_dict(self) -> dict:
@@ -31,6 +32,7 @@ class User(Base):
             "id": self.id,
             "username": self.username,
             "role": self.role,
+            "is_active": bool(self.is_active),
             "createdAt": self.createdAt.isoformat() if self.createdAt else None,
         }
 
@@ -374,5 +376,307 @@ class EmailOutboxLog(Base):
             "error_message": self.error_message,
             "sent_at": self.sent_at.isoformat() if self.sent_at else None,
         }
+
+
+class CommodityPriceRecord(Base):
+    """
+    SQLAlchemy model storing physical commodity benchmark prices (World Bank Pink Sheet & futures).
+    Supports multi-year time-series for macroeconomic co-movement and econometric correlation.
+    """
+    __tablename__ = "commodity_prices"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    commodity_id = Column(String(50), nullable=False, index=True)
+    commodity_name = Column(String(100), nullable=False)
+    category = Column(String(50), nullable=False)
+    unit = Column(String(50), nullable=False)
+    year = Column(Integer, nullable=False, index=True)
+    price_usd = Column(Float, nullable=False)
+    index_base_2014 = Column(Float, nullable=False)
+    source = Column(String(100), default="WORLD_BANK_PINK_SHEET", nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    __table_args__ = (
+        Index("idx_commodity_year", "commodity_id", "year", unique=True),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "commodity_id": self.commodity_id,
+            "commodity_name": self.commodity_name,
+            "category": self.category,
+            "unit": self.unit,
+            "year": self.year,
+            "price_usd": self.price_usd,
+            "index_base_2014": self.index_base_2014,
+            "source": self.source,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+# ==============================================================================
+# Pipeline B: Dedicated HS-2 Product Analysis Models (12 Selected Chapters)
+# Strictly isolated from macro trade_records_v2 (cmdCode == 'TOTAL').
+# ==============================================================================
+
+class ProductCategory(Base):
+    """
+    Reference table for the 12 selected UN Comtrade HS-2 product chapters.
+    Never mixed with macro TOTAL aggregate.
+    """
+    __tablename__ = "product_categories"
+
+    hs2_code = Column(String(10), primary_key=True)
+    category_name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    classification_version = Column(String(50), default="HS2017 / H5", nullable=False)
+    coverage_notes = Column(Text, nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "hs2_code": self.hs2_code,
+            "category_name": self.category_name,
+            "description": self.description,
+            "classification_version": self.classification_version,
+            "coverage_notes": self.coverage_notes,
+            "is_active": self.is_active,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class ProductTradeRecord(Base):
+    """
+    Dedicated granular trade observation store for the 12 selected HS-2 chapters.
+    Strictly isolated from Pipeline A macro trade records.
+    """
+    __tablename__ = "product_trade_records"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    reporter_iso = Column(String(10), nullable=False, index=True)
+    reporter_name = Column(String(255), nullable=False)
+    partner_iso = Column(String(10), nullable=False, index=True)
+    partner_name = Column(String(255), nullable=False)
+    year = Column(Integer, nullable=False, index=True)
+    flow_code = Column(String(5), nullable=False, index=True)  # 'M' (Import) or 'X' (Export)
+    flow_desc = Column(String(50), nullable=False)
+    commodity_code = Column(String(10), ForeignKey("product_categories.hs2_code"), nullable=False, index=True)
+    commodity_desc = Column(String(255), nullable=False)
+    classification_code = Column(String(20), default="H5", nullable=False)
+    trade_value_usd = Column(Float, nullable=False)
+    net_weight = Column(Float, nullable=True)
+    quantity = Column(Float, nullable=True)
+    quantity_unit = Column(String(50), nullable=True)
+    is_world_partner = Column(Boolean, default=False, nullable=False, index=True)
+    source = Column(String(50), default="UN_COMTRADE", nullable=True)
+    source_record_id = Column(String(100), nullable=True)
+    ingested_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    category = relationship("ProductCategory", foreign_keys=[commodity_code])
+
+    __table_args__ = (
+        Index(
+            "idx_product_trade_unique",
+            "reporter_iso",
+            "partner_iso",
+            "year",
+            "flow_code",
+            "commodity_code",
+            "classification_code",
+            unique=True,
+        ),
+        Index(
+            "idx_product_trade_query",
+            "commodity_code",
+            "year",
+            "flow_code",
+            "reporter_iso",
+        ),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "reporter_iso": self.reporter_iso,
+            "reporter_name": self.reporter_name,
+            "partner_iso": self.partner_iso,
+            "partner_name": self.partner_name,
+            "year": self.year,
+            "flow_code": self.flow_code,
+            "flow_desc": self.flow_desc,
+            "commodity_code": self.commodity_code,
+            "commodity_desc": self.commodity_desc,
+            "classification_code": self.classification_code,
+            "trade_value_usd": self.trade_value_usd,
+            "net_weight": self.net_weight,
+            "quantity": self.quantity,
+            "quantity_unit": self.quantity_unit,
+            "is_world_partner": self.is_world_partner,
+            "source": self.source,
+            "source_record_id": self.source_record_id,
+            "ingested_at": self.ingested_at.isoformat() if self.ingested_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class ProductSyncLog(Base):
+    """
+    Audit log specifically for HS-2 Product Analysis synchronization executions.
+    """
+    __tablename__ = "product_sync_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    sync_type = Column(String(50), nullable=False)     # "FULL_SYNC", "CATEGORY_SYNC", "MANUAL"
+    commodity_code = Column(String(10), nullable=True) # None for all, or specific code
+    year_range = Column(String(50), nullable=True)     # "2014-2025"
+    status = Column(String(20), nullable=False)        # "RUNNING", "SUCCESS", "PARTIAL", "FAILED"
+    records_fetched = Column(Integer, default=0, nullable=False)
+    records_inserted = Column(Integer, default=0, nullable=False)
+    records_updated = Column(Integer, default=0, nullable=False)
+    records_skipped = Column(Integer, default=0, nullable=False)
+    error_message = Column(String(1000), nullable=True)
+    details = Column(Text, nullable=True)
+    started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+
+    def to_dict(self) -> dict:
+        duration_sec = None
+        if self.started_at and self.completed_at:
+            duration_sec = round((self.completed_at - self.started_at).total_seconds(), 2)
+
+        return {
+            "id": self.id,
+            "sync_type": self.sync_type,
+            "commodity_code": self.commodity_code,
+            "year_range": self.year_range,
+            "status": self.status,
+            "records_fetched": self.records_fetched,
+            "records_inserted": self.records_inserted,
+            "records_updated": self.records_updated,
+            "records_skipped": self.records_skipped,
+            "duration_seconds": duration_sec,
+            "error_message": self.error_message,
+            "details": self.details,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "completed_at": self.completed_at.isoformat() if self.completed_at else None,
+        }
+
+
+class SchemaMigration(Base):
+    """Tracks applied additive schema migrations cleanly across database upgrades."""
+    __tablename__ = "schema_migrations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    version = Column(String(40), unique=True, index=True, nullable=False)
+    description = Column(String(255), nullable=False)
+    applied_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class RevokedToken(Base):
+    """Persistent JWT revocation ledger enforcing real server-side logout invalidation."""
+    __tablename__ = "revoked_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    jti = Column(String(64), unique=True, index=True, nullable=False)
+    username = Column(String(50), index=True, nullable=False)
+    expires_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class AuditLog(Base):
+    """Security and administrative event trail (logins, password updates, user mutations)."""
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    actor_username = Column(String(50), index=True, nullable=False)
+    action = Column(String(64), index=True, nullable=False)
+    target = Column(String(128), nullable=True)
+    details = Column(Text, nullable=True)
+    ip_address = Column(String(64), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), index=True, nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "actor_username": self.actor_username,
+            "action": self.action,
+            "target": self.target,
+            "details": self.details,
+            "ip_address": self.ip_address,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class SavedScenario(Base):
+    """User-saved Armington policy shock simulation scenarios for rapid comparison & recall."""
+    __tablename__ = "saved_scenarios"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(50), index=True, nullable=False)
+    name = Column(String(120), nullable=False)
+    reporter_iso = Column(String(10), nullable=False)
+    partner_iso = Column(String(10), nullable=False)
+    product_code = Column(String(10), nullable=False)
+    tariff_pct = Column(Float, nullable=False)
+    demand_shock_pct = Column(Float, default=0.0, nullable=False)
+    custom_elasticity = Column(Float, nullable=True)
+    baseline_year = Column(Integer, nullable=True)
+    baseline_imports_usd = Column(Float, nullable=True)
+    simulated_imports_usd = Column(Float, nullable=True)
+    annual_tariff_revenue_usd = Column(Float, nullable=True)
+    notes = Column(String(400), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "name": self.name,
+            "reporter_iso": self.reporter_iso,
+            "partner_iso": self.partner_iso,
+            "product_code": self.product_code,
+            "tariff_pct": self.tariff_pct,
+            "demand_shock_pct": self.demand_shock_pct,
+            "custom_elasticity": self.custom_elasticity,
+            "baseline_year": self.baseline_year,
+            "baseline_imports_usd": self.baseline_imports_usd,
+            "simulated_imports_usd": self.simulated_imports_usd,
+            "annual_tariff_revenue_usd": self.annual_tariff_revenue_usd,
+            "notes": self.notes,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class WatchlistItem(Base):
+    """Pinned analyst economies and bilateral/HS-2 trade corridors."""
+    __tablename__ = "watchlist_items"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(50), index=True, nullable=False)
+    item_type = Column(String(20), nullable=False, default="COUNTRY")  # COUNTRY | CORRIDOR
+    reporter_iso = Column(String(10), nullable=False)
+    partner_iso = Column(String(10), nullable=True)
+    product_code = Column(String(10), nullable=True, default="TOTAL")
+    label = Column(String(120), nullable=False)
+    notes = Column(String(300), nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "username": self.username,
+            "item_type": self.item_type,
+            "reporter_iso": self.reporter_iso,
+            "partner_iso": self.partner_iso,
+            "product_code": self.product_code,
+            "label": self.label,
+            "notes": self.notes,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
 
 

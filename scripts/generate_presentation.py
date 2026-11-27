@@ -234,7 +234,7 @@ def build_deck():
     bullets3 = [
         "190 Sovereign Economies: Full geospatial TopoJSON vector coverage with directional trade flows.",
         "2026–2030 Projections: Multi-step recursive forecasts with expanding 95% confidence intervals.",
-        "167 Automated Pytest Tests: 100% test pass rate with mathematical consistency regression guards.",
+        "168 Automated Pytest Tests: 100% test pass rate with mathematical consistency regression guards.",
         "Enterprise Executive Delivery: Scheduled multi-page ReportLab PDF dossiers dispatched via TLS SMTP or in-app Outbox."
     ]
     for b in bullets3:
@@ -468,7 +468,7 @@ def build_deck():
     # =========================================================================
     slide8 = prs.slides.add_slide(blank_layout)
     set_slide_background(slide8)
-    add_header(slide8, "Predictive Intelligence", "Advanced Machine Learning Forecasting Engine", "Dedicated univariate Box-Jenkins time-series and ensemble algorithms generating 2026–2030 projections")
+    add_header(slide8, "Predictive Intelligence", "Advanced Machine Learning Forecasting Engine", "Dedicated univariate Box-Jenkins time-series and Random Forest ensemble bagging algorithms generating 2026–2030 projections")
     add_footer(slide8, 8)
 
     add_card(slide8, Inches(0.8), Inches(1.8), Inches(4.8), Inches(4.8))
@@ -520,7 +520,7 @@ def build_deck():
         "Akaike (AIC) & Bayesian (BIC) Scores: Penalizes model complexity to select the most statistically parsimonious architecture.",
         "1-Click 'Deploy to Chart': Dynamically toggle which model drives the master trajectory.",
         "Multi-Model Overlay View: Renders projections from all 4 models simultaneously branching from historical actuals into 2026–2030.",
-        "Consensus Mean Aggregation: Computes ensemble mean across all models with model divergence metrics."
+        "Multi-Model Forecast Comparison: Evaluates 4 candidate models side-by-side with automated lowest-MAE champion selection."
     ]
     for b_item in bullets:
         p = tf.add_paragraph()
@@ -553,7 +553,7 @@ def build_deck():
     bullets = [
         "Armington Price Elasticity: Computes price pass-through and quantity demand shifts (%ΔQ = ε_d * τ) with logarithmic boundaries.",
         "Curated Geopolitical Presets:\n  • US-China Section 301 Tariff Hike (+25%)\n  • Global Tech & Electronics Slump (-15%)\n  • EU Carbon Border Adjustment Levy (+12%)\n  • Indo-US Free Trade Liberalization (-10%)",
-        "Laffer-Style Sensitivity Curves: Evaluates optimal customs revenue yields versus trade volume destruction.",
+        "Tariff Sensitivity & Revenue Yield Curves: Evaluates customs revenue yields across parametric tariff rates versus trade volume contraction.",
         "Trade Diversion Winners: Models substitution effects where third-party nations capture redirected trade flows.",
         "Automated Policy Briefing: Generates natural language executive policy summaries with 1-click CSV/JSON export."
     ]
@@ -687,12 +687,12 @@ def build_deck():
     tf = b.text_frame
     tf.word_wrap = True
     p = tf.paragraphs[0]
-    p.text = "167 PYTEST TESTS (100%)"
+    p.text = "168 PYTEST TESTS (100%)"
     p.font.size = Pt(13)
     p.font.bold = True
     p.font.color.rgb = C_EMERALD
     items = [
-        "167 Passed, 0 Failed (~50s execution across 17 test modules).",
+        "168 Passed, 0 Failed (~35–50s execution across 18 test modules).",
         "Authentication & Security: Role-based access control, password hashing, JWT expiration.",
         "Mathematical Consistency: Bilateral balance symmetry (Ind vs USA == - USA vs Ind).",
         "ML Bounds Enforcement: Out-of-sample MAE comparisons, AIC/BIC validation, 95% CI expansion.",
@@ -771,7 +771,7 @@ def build_deck():
     bullets = [
         "Comprehensive End-to-End System: Covers full lifecycle from raw Comtrade ingestion to boardroom PDF briefing distribution.",
         "Rigorous Econometric Foundations: Formalized international trade indices, Armington elasticities, and Box-Jenkins time-series models.",
-        "Zero-Regression Architecture: 167 automated tests guaranteeing 100% mathematical consistency and API reliability.",
+        "Zero-Regression Architecture: 168 automated tests guaranteeing 100% mathematical consistency and API reliability.",
         "Enterprise-Grade UX: Modern responsive design with glassmorphism, interactive charts, and instant downloads."
     ]
     for b_item in bullets:

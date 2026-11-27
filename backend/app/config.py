@@ -4,7 +4,7 @@ from typing import Dict, Any
 
 # Base Paths
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-ENV_FILE = PROJECT_ROOT / ".env"
+ENV_FILE = Path(os.getenv("ENV_FILE_PATH", str(PROJECT_ROOT / ".env"))).resolve()
 
 
 def load_env_file():
@@ -126,10 +126,20 @@ def update_smtp_config(
 # Database Configuration
 DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH.as_posix()}")
 
-# Authentication & Security Configuration
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "global_trade_system_super_secret_jwt_key_2026_secure")
+# Deployment Environment & Security Configuration
+APP_ENV = os.getenv("APP_ENV", os.getenv("ENV", "development")).strip().lower()
+DEFAULT_DEV_SECRET_KEY = "global_trade_system_super_secret_jwt_key_2026_secure"
+SECRET_KEY = os.getenv("JWT_SECRET_KEY", DEFAULT_DEV_SECRET_KEY)
+IS_DEFAULT_SECRET = SECRET_KEY == DEFAULT_DEV_SECRET_KEY
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
+
+# Strict CORS Origins Configuration (comma-separated)
+_raw_cors = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000,http://localhost,http://127.0.0.1",
+)
+CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()]
 
 # Expected Columns Specification
 REQUIRED_COLUMNS = [

@@ -436,18 +436,52 @@ def generate_excel_report(report_data: ReportResponse) -> bytes:
             ws_ml.set_column("E:E", 18)
 
     # =========================================================================
-    # TAB 4: Methodology & Notes
+    # TAB 4: Risk & HS-2 Sector Breakdown (Pipeline B + TCRI)
+    # =========================================================================
+    if report_data.concentration_risk or report_data.hs2_breakdown:
+        ws_sec = wb.add_worksheet("Risk & HS-2 Sectors")
+        ws_sec.merge_range("A1:E1", "Supply Risk & HS-2 Commodity Breakdown", fmt_section_header)
+        row_ptr = 3
+
+        if report_data.concentration_risk:
+            c = report_data.concentration_risk
+            ws_sec.write(row_ptr, 0, "TCRI Risk Tier", fmt_meta_label)
+            ws_sec.write(row_ptr, 1, f"{c.get('risk_tier', 'N/A')} ({c.get('tcri_score', 0.0)}/100)", fmt_meta_val)
+            ws_sec.write(row_ptr, 2, "Partner HHI", fmt_meta_label)
+            ws_sec.write(row_ptr, 3, f"{c.get('partner_hhi', 0.0):.1f}", fmt_meta_val)
+            row_ptr += 2
+
+        if report_data.hs2_breakdown:
+            sec_headers = ["HS-2 Chapter", "Total Exports (USD)", "Total Imports (USD)", "Net Balance (USD)", "Provenance"]
+            for col_i, h in enumerate(sec_headers):
+                ws_sec.write(row_ptr, col_i, h, fmt_table_header if col_i in (0, 4) else fmt_table_header_right)
+            row_ptr += 1
+            for idx, item in enumerate(report_data.hs2_breakdown):
+                c_fmt = fmt_cell_currency_alt if idx % 2 == 1 else fmt_cell_currency
+                ws_sec.write(row_ptr, 0, f"HS {item['hs2_code']} — {item['category_name']}", fmt_meta_val)
+                ws_sec.write_number(row_ptr, 1, float(item.get("total_exports", 0.0)), c_fmt)
+                ws_sec.write_number(row_ptr, 2, float(item.get("total_imports", 0.0)), c_fmt)
+                ws_sec.write_number(row_ptr, 3, float(item.get("trade_balance", 0.0)), c_fmt)
+                ws_sec.write(row_ptr, 4, str(item.get("data_provenance", "BENCHMARK")), fmt_meta_val)
+                row_ptr += 1
+
+        ws_sec.set_column("A:A", 36)
+        ws_sec.set_column("B:D", 22)
+        ws_sec.set_column("E:E", 28)
+
+    # =========================================================================
+    # TAB 5: Methodology & Notes
     # =========================================================================
     ws_notes = wb.add_worksheet("Methodology & Notes")
     ws_notes.merge_range("A1:D1", "Data Governance & Methodology Reference", fmt_section_header)
 
     notes = [
-        ("Source of Truth", "Data directly sourced from official UN Comtrade merchandise records across 190 sovereign nations."),
-        ("Architecture Scope", "100% Pure Macroeconomic trade: strictly partner World (W00) and product All Commodities (TOTAL)."),
+        ("Source of Truth", "Pipeline A covers UN Comtrade World (W00) TOTAL across 190 sovereign nations; Pipeline B tracks 12 HS-2 chapters."),
+        ("Architecture Scope", "Strict Pipeline A (World W00 + TOTAL) & Pipeline B (product_trade_records) boundary prevents double-counting."),
         ("Trade Valuation", "Exports reflect Free on Board (FOB) valuation; Imports reflect Cost, Insurance, and Freight (CIF) valuation."),
         ("Trade Balance Formula", "Net Trade Balance = Total Outbound Exports (X) - Total Inbound Imports (M)."),
         ("Export Coverage Ratio", "Calculated as (Total Exports / Total Imports) * 100. Values > 100% indicate a structural trade surplus."),
-        ("Predictive Models", "Linear Regression (parametric baseline trend) and Random Forest Regressors (ensemble non-linear), leakage-free."),
+        ("Predictive Models", "4-Model Arena: Ridge L2 Regression, Random Forest Regressor, ARIMA, and Holt-Winters ETS evaluated on aligned chronological splits."),
     ]
 
     for idx, (term, desc) in enumerate(notes):

@@ -36,13 +36,21 @@ def test_trade_analysis_requires_auth(client):
 
 
 def test_trade_analysis_stats_unfiltered(client, auth_headers):
-    """Unfiltered stats must agree mathematically with Phase 3 dashboard KPIs."""
+    """Unfiltered stats must agree mathematically with Phase 3 dashboard KPIs and live W00 TOTAL DB."""
+    from app.database import SessionLocal
+    from app.query_helpers import get_trade_v2_base_query
+
+    db = SessionLocal()
+    expected_w00_count = get_trade_v2_base_query(db, product="TOTAL").count()
+    db.close()
+
     res_stats = client.get("/api/trade-analysis/stats", headers=auth_headers)
     assert res_stats.status_code == 200
     data = res_stats.json()
 
     assert data["no_data"] is False
-    assert data["record_count"] == 3925
+    assert data["record_count"] == expected_w00_count
+    assert data["record_count"] >= 3925
     assert data["total_trade_value"] > 400_000_000_000_000.0
     assert data["export_value"] > 0
     assert data["import_value"] > 0
@@ -114,14 +122,23 @@ def test_trade_analysis_import_export_endpoint(client, auth_headers):
 
 def test_trade_analysis_records_pagination(client, auth_headers):
     """Test server-side pagination (page and page_size)."""
+    import math
+    from app.database import SessionLocal
+    from app.query_helpers import get_trade_v2_base_query
+
+    db = SessionLocal()
+    expected_w00_count = get_trade_v2_base_query(db, product="TOTAL").count()
+    db.close()
+
     res_page1 = client.get("/api/trade-analysis/records?page=1&page_size=10", headers=auth_headers)
     assert res_page1.status_code == 200
     data1 = res_page1.json()
 
-    assert data1["total_count"] == 3925
+    assert data1["total_count"] == expected_w00_count
+    assert data1["total_count"] >= 3925
     assert data1["page"] == 1
     assert data1["page_size"] == 10
-    assert data1["total_pages"] == 393
+    assert data1["total_pages"] == math.ceil(expected_w00_count / 10)
     assert len(data1["records"]) == 10
 
     res_page2 = client.get("/api/trade-analysis/records?page=2&page_size=10", headers=auth_headers)
@@ -173,25 +190,41 @@ def test_trade_analysis_stats_filtered_partner_granular(client, auth_headers):
 
 
 def test_trade_analysis_stats_filtered_product_granular(client, auth_headers):
-    """Granular product drill-down returns verified records for HS 30."""
+    """Granular product drill-down is isolated; non-TOTAL codes return no_data in macro platform."""
     res = client.get("/api/trade-analysis/stats?reporter=IND&product=30", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
-    assert data["no_data"] is False
-    assert data["record_count"] > 0
-    assert data["total_trade_value"] > 0
+    # Granular codes (HS30) are strictly excluded from analytical queries
+    assert data["no_data"] is True
+    assert data["record_count"] == 0
+    assert data["total_trade_value"] == 0.0
+
+    # TOTAL aggregate returns active macro observations
+    res_total = client.get("/api/trade-analysis/stats?reporter=IND&product=TOTAL", headers=auth_headers)
+    assert res_total.status_code == 200
+    data_total = res_total.json()
+    assert data_total["no_data"] is False
+    assert data_total["record_count"] > 0
+    assert data_total["total_trade_value"] > 0
 
 
 def test_trade_analysis_stats_filtered_partner_and_product(client, auth_headers):
-    """Combined partner + product filter yields verified $50,946,581,137.04 figure."""
-    res = client.get("/api/trade-analysis/stats?reporter=IND&partner=USA&product=30", headers=auth_headers)
-    assert res.status_code == 200
-    data = res.json()
+    """Macro platform enforces TOTAL aggregate for partner bilateral corridor."""
+    # Granular code HS30 is isolated and returns no data
+    res_gran = client.get("/api/trade-analysis/stats?reporter=IND&partner=USA&product=30", headers=auth_headers)
+    assert res_gran.status_code == 200
+    data_gran = res_gran.json()
+    assert data_gran["no_data"] is True
+    assert data_gran["record_count"] == 0
 
-    assert data["no_data"] is False
-    assert data["record_count"] == 14
-    assert data["total_trade_value"] == pytest.approx(50946581137.04, rel=1e-4)
+    # Macro TOTAL bilateral corridor returns verified active observations
+    res_macro = client.get("/api/trade-analysis/stats?reporter=IND&partner=USA&product=TOTAL", headers=auth_headers)
+    assert res_macro.status_code == 200
+    data_macro = res_macro.json()
+    assert data_macro["no_data"] is False
+    assert data_macro["record_count"] > 0
+    assert data_macro["total_trade_value"] > 0
 
 
 def test_trade_analysis_partners_ranking_endpoint(client, auth_headers):
@@ -205,14 +238,14 @@ def test_trade_analysis_partners_ranking_endpoint(client, auth_headers):
 
 
 def test_trade_analysis_products_ranking_endpoint(client, auth_headers):
-    """Ranked product categories endpoint returns 4 granular HS chapters."""
+    """Ranked product categories endpoint returns strictly the TOTAL macro commodity aggregate."""
     res = client.get("/api/trade-analysis/products?reporter=IND&partner=USA", headers=auth_headers)
     assert res.status_code == 200
     products = res.json()
 
-    assert len(products) == 4
-    codes = [p["cmd_code"] for p in products]
-    assert set(["30", "84", "85", "87"]).issubset(set(codes))
+    assert len(products) == 1
+    assert products[0]["cmd_code"] == "TOTAL"
+    assert products[0]["trade_value"] > 0
 
 
 def test_trade_analysis_records_sorting_partner_and_commodity(client, auth_headers):

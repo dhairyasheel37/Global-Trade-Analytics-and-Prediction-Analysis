@@ -266,7 +266,7 @@ def get_country_partners(
         .filter(
             or_(ReporterCountry.iso_code == rep_clean, ReporterCountry.country_name == rep_clean),
             PartnerCountry.iso_code != "W00",
-            ProductEntity.product_code != "TOTAL",
+            ProductEntity.product_code == "TOTAL",
         )
     )
     if start_year is not None:
@@ -281,7 +281,7 @@ def get_country_partners(
             reporter_iso=rep_iso,
             reporter_name=rep_name,
             has_granular_data=False,
-            message="Granular partner/product data has not been uploaded for this reporter.",
+            message="Bilateral partner breakdown is not recorded for this country; viewing World aggregate.",
             partners=[],
         )
 
@@ -391,9 +391,8 @@ def get_country_products(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Returns real commodities/products for a reporter.
-    For reporters with granular data, returns actual HS2 commodities.
-    For other reporters, clearly reports granular data not uploaded.
+    Granular product breakdown is deprecated in macro-level analytics mode.
+    Returns clear status that only TOTAL aggregate trade data is analyzed.
     """
     if not reporter or not reporter.strip():
         raise HTTPException(
@@ -410,68 +409,12 @@ def get_country_products(
     rep_iso = c_obj.iso_code if c_obj else rep_clean
     rep_name = c_obj.country_name if c_obj else rep_clean
 
-    granular_query = (
-        db.query(TradeRecordV2)
-        .join(ReporterCountry, TradeRecordV2.reporter_id == ReporterCountry.country_id)
-        .join(PartnerCountry, TradeRecordV2.partner_id == PartnerCountry.country_id)
-        .join(ProductEntity, TradeRecordV2.product_id == ProductEntity.product_id)
-        .filter(
-            or_(ReporterCountry.iso_code == rep_clean, ReporterCountry.country_name == rep_clean),
-            PartnerCountry.iso_code != "W00",
-            ProductEntity.product_code != "TOTAL",
-        )
-    )
-    if start_year is not None:
-        granular_query = granular_query.filter(TradeRecordV2.year >= start_year)
-    if end_year is not None:
-        granular_query = granular_query.filter(TradeRecordV2.year <= end_year)
-
-    granular_count = granular_query.count()
-
-    if granular_count == 0:
-        return CountryProductsResponse(
-            reporter_iso=rep_iso,
-            reporter_name=rep_name,
-            has_granular_data=False,
-            message="Granular partner/product data has not been uploaded for this reporter.",
-            products=[],
-        )
-
-    rows = (
-        granular_query.with_entities(
-            ProductEntity.product_code.label("cmd_code"),
-            ProductEntity.product_name.label("cmd_desc"),
-            func.coalesce(func.sum(TradeRecordV2.primary_value), 0.0).label("trade_value"),
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "X", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("export_val"),
-            func.coalesce(func.sum(case((TradeRecordV2.flow_code == "M", TradeRecordV2.primary_value), else_=0.0)), 0.0).label("import_val"),
-        )
-        .group_by(ProductEntity.product_code, ProductEntity.product_name)
-        .order_by(func.sum(TradeRecordV2.primary_value).desc())
-        .all()
-    )
-
-    total_trade = sum(float(r.trade_value or 0.0) for r in rows)
-    products = []
-    for r in rows:
-        val = float(r.trade_value or 0.0)
-        pct = (val / total_trade * 100.0) if total_trade > 0 else 0.0
-        products.append(
-            TopProductItem(
-                cmd_code=r.cmd_code,
-                cmd_desc=r.cmd_desc,
-                trade_value=val,
-                export_value=float(r.export_val or 0.0),
-                import_value=float(r.import_val or 0.0),
-                share_percentage=round(pct, 2),
-            )
-        )
-
     return CountryProductsResponse(
         reporter_iso=rep_iso,
         reporter_name=rep_name,
-        has_granular_data=True,
-        message=None,
-        products=products,
+        has_granular_data=False,
+        message="Granular product analysis has been deprecated. The platform operates strictly on macro-level TOTAL trade flows.",
+        products=[],
     )
 
 

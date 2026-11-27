@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   DollarSign,
   ArrowUpRight,
@@ -33,20 +34,13 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  ReferenceLine,
 } from "recharts";
 import ScopeNoticeBanner from "../components/ScopeNoticeBanner";
+import { HistoricalAnomalyBanner } from "../components/anomalies/HistoricalAnomalyBanner";
+import { CommodityOverlayChart } from "../components/commodities/CommodityOverlayChart";
 
-// Formatter for large monetary values
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const TradeAnalysisPage = () => {
   // Filter Options State
@@ -62,7 +56,6 @@ export const TradeAnalysisPage = () => {
   const [selectedReporter, setSelectedReporter] = useState("ALL");
   const [selectedFlow, setSelectedFlow] = useState("ALL");
   const [selectedPartner, setSelectedPartner] = useState("ALL");
-  const [selectedProduct, setSelectedProduct] = useState("ALL");
   const [startYear, setStartYear] = useState("");
   const [endYear, setEndYear] = useState("");
 
@@ -73,13 +66,14 @@ export const TradeAnalysisPage = () => {
     start_year: "",
     end_year: "",
     partner: "ALL",
-    product: "ALL",
   });
 
   // Analytics & Charts Data
   const [stats, setStats] = useState(null);
   const [trendData, setTrendData] = useState([]);
   const [importExportData, setImportExportData] = useState([]);
+  const [detectedAnomalies, setDetectedAnomalies] = useState([]);
+  const [selectedAnomaly, setSelectedAnomaly] = useState(null);
 
   // Table Data & Server-side Params
   const [tableRecords, setTableRecords] = useState([]);
@@ -131,10 +125,8 @@ export const TradeAnalysisPage = () => {
   }, [searchTerm]);
 
   // 2. Fetch Aggregated Stats & Charts Data
-  const fetchStatsAndCharts = useCallback(async () => {
-    setLoadingStats(true);
-    setError(null);
-
+  useEffect(() => {
+    let cancelled = false;
     const params = {};
     if (appliedFilters.reporter && appliedFilters.reporter !== "ALL") {
       params.reporter = appliedFilters.reporter;
@@ -142,43 +134,43 @@ export const TradeAnalysisPage = () => {
     if (appliedFilters.flow && appliedFilters.flow !== "ALL") {
       params.flow = appliedFilters.flow;
     }
-    if (appliedFilters.start_year) {
-      params.start_year = appliedFilters.start_year;
-    }
-    if (appliedFilters.end_year) {
-      params.end_year = appliedFilters.end_year;
-    }
+    if (appliedFilters.start_year) params.start_year = appliedFilters.start_year;
+    if (appliedFilters.end_year) params.end_year = appliedFilters.end_year;
     if (appliedFilters.partner && appliedFilters.partner !== "ALL") {
       params.partner = appliedFilters.partner;
     }
-    if (appliedFilters.product && appliedFilters.product !== "ALL") {
-      params.product = appliedFilters.product;
-    }
 
-    try {
-      const [statsRes, trendRes, impExpRes] = await Promise.all([
-        api.get("/trade-analysis/stats", { params }),
-        api.get("/trade-analysis/trend", { params }),
-        api.get("/trade-analysis/import-export", { params }),
-      ]);
+    Promise.all([
+      api.get("/trade-analysis/stats", { params }),
+      api.get("/trade-analysis/trend", { params }),
+      api.get("/trade-analysis/import-export", { params }),
+    ])
+      .then(([statsRes, trendRes, impExpRes]) => {
+        if (cancelled) return;
+        setStats(statsRes.data);
+        setTrendData(trendRes.data);
+        setImportExportData(impExpRes.data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Trade analysis stats fetch error:", err);
+        setError(
+          err.response?.data?.detail || "Failed to load trade analysis stats. Please check connection."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingStats(false);
+      });
 
-      setStats(statsRes.data);
-      setTrendData(trendRes.data);
-      setImportExportData(impExpRes.data);
-    } catch (err) {
-      console.error("Trade analysis stats fetch error:", err);
-      setError(
-        err.response?.data?.detail || "Failed to load trade analysis stats. Please check connection."
-      );
-    } finally {
-      setLoadingStats(false);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [appliedFilters]);
 
   // 3. Fetch Server-Side Paginated, Sorted, and Searched Table Records
-  const fetchTableRecords = useCallback(async () => {
-    setLoadingTable(true);
-
+  useEffect(() => {
+    let cancelled = false;
     const params = {
       page,
       page_size: pageSize,
@@ -191,41 +183,34 @@ export const TradeAnalysisPage = () => {
     if (appliedFilters.flow && appliedFilters.flow !== "ALL") {
       params.flow = appliedFilters.flow;
     }
-    if (appliedFilters.start_year) {
-      params.start_year = appliedFilters.start_year;
-    }
-    if (appliedFilters.end_year) {
-      params.end_year = appliedFilters.end_year;
-    }
+    if (appliedFilters.start_year) params.start_year = appliedFilters.start_year;
+    if (appliedFilters.end_year) params.end_year = appliedFilters.end_year;
     if (appliedFilters.partner && appliedFilters.partner !== "ALL") {
       params.partner = appliedFilters.partner;
-    }
-    if (appliedFilters.product && appliedFilters.product !== "ALL") {
-      params.product = appliedFilters.product;
     }
     if (debouncedSearch && debouncedSearch.trim()) {
       params.search = debouncedSearch.trim();
     }
 
-    try {
-      const res = await api.get("/trade-analysis/records", { params });
-      setTableRecords(res.data.records);
-      setTotalCount(res.data.total_count);
-      setTotalPages(res.data.total_pages);
-    } catch (err) {
-      console.error("Table records fetch error:", err);
-    } finally {
-      setLoadingTable(false);
-    }
+    api
+      .get("/trade-analysis/records", { params })
+      .then((res) => {
+        if (cancelled) return;
+        setTableRecords(res.data.records);
+        setTotalCount(res.data.total_count);
+        setTotalPages(res.data.total_pages);
+      })
+      .catch((err) => {
+        console.error("Table records fetch error:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTable(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [appliedFilters, page, pageSize, sortBy, sortOrder, debouncedSearch]);
-
-  useEffect(() => {
-    fetchStatsAndCharts();
-  }, [fetchStatsAndCharts]);
-
-  useEffect(() => {
-    fetchTableRecords();
-  }, [fetchTableRecords]);
 
   // Filter Handlers with Immediate Auto-Synchronization
   const handleReporterChange = (val) => {
@@ -244,12 +229,6 @@ export const TradeAnalysisPage = () => {
     setSelectedPartner(val);
     setPage(1);
     setAppliedFilters((prev) => ({ ...prev, partner: val }));
-  };
-
-  const handleProductChange = (val) => {
-    setSelectedProduct(val);
-    setPage(1);
-    setAppliedFilters((prev) => ({ ...prev, product: val }));
   };
 
   const handleStartYearChange = (val) => {
@@ -291,7 +270,6 @@ export const TradeAnalysisPage = () => {
       start_year: startYear,
       end_year: endYear,
       partner: selectedPartner,
-      product: selectedProduct,
     });
   };
 
@@ -301,7 +279,6 @@ export const TradeAnalysisPage = () => {
     setSelectedReporter("ALL");
     setSelectedFlow("ALL");
     setSelectedPartner("ALL");
-    setSelectedProduct("ALL");
     setStartYear(defaultStart);
     setEndYear(defaultEnd);
     setSearchTerm("");
@@ -473,26 +450,6 @@ export const TradeAnalysisPage = () => {
             </select>
           </div>
 
-          {/* Product Category */}
-          <div style={styles.filterGroup}>
-            <label style={styles.filterLabel}>Product Category</label>
-            <select
-              data-testid="product-select"
-              value={selectedProduct}
-              onChange={(e) => handleProductChange(e.target.value)}
-              style={styles.select}
-            >
-              {filterOptions.products && filterOptions.products.length > 0 ? (
-                filterOptions.products.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.code === "ALL" ? p.desc : `${p.desc} (${p.code})`}
-                  </option>
-                ))
-              ) : (
-                <option value="ALL">All Commodities (TOTAL aggregate)</option>
-              )}
-            </select>
-          </div>
 
           {/* Start Year */}
           <div style={styles.filterGroup}>
@@ -683,6 +640,14 @@ export const TradeAnalysisPage = () => {
             </div>
           </div>
 
+          {/* Historical Trade Anomaly Detection & Macro Annotations */}
+          <HistoricalAnomalyBanner
+            reporter={appliedFilters.reporter === "ALL" ? "USA" : appliedFilters.reporter}
+            flow={appliedFilters.flow === "ALL" ? "X" : appliedFilters.flow}
+            onAnomaliesLoaded={(anoms) => setDetectedAnomalies(anoms)}
+            onSelectAnomaly={(anom) => setSelectedAnomaly(anom)}
+          />
+
           {/* 2 Charts Grid */}
           <div style={styles.chartRow}>
             {/* Historical Trend Line Chart */}
@@ -696,7 +661,7 @@ export const TradeAnalysisPage = () => {
               </div>
               <div style={styles.chartWrapper}>
                 <ResponsiveContainer width="100%" height={260}>
-                  <LineChart data={trendData} margin={{ top: 10, right: 30, left: 10, bottom: 0 }}>
+                  <LineChart data={trendData} margin={{ top: 15, right: 30, left: 10, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                     <XAxis dataKey="year" stroke="#64748b" tick={{ fill: "#94a3b8", fontSize: 12 }} />
                     <YAxis
@@ -708,6 +673,30 @@ export const TradeAnalysisPage = () => {
                       formatter={(v) => [formatCurrency(v), "Total Trade"]}
                       contentStyle={styles.customTooltip}
                     />
+
+                    {/* Dynamic Macro Disruption Anomaly Overlays */}
+                    {detectedAnomalies.map((anom) => {
+                      const isDrop = anom.yoy_pct < 0;
+                      const isSelected = selectedAnomaly && selectedAnomaly.year === anom.year;
+                      const strokeColor = isDrop ? "#ef4444" : "#10b981";
+                      return (
+                        <ReferenceLine
+                          key={`anom-ref-${anom.year}`}
+                          x={anom.year}
+                          stroke={strokeColor}
+                          strokeDasharray={isSelected ? "none" : "3 3"}
+                          strokeWidth={isSelected ? 2.5 : 1.5}
+                          label={{
+                            value: `${anom.year}: ${anom.yoy_pct > 0 ? `+${anom.yoy_pct}%` : `${anom.yoy_pct}%`}`,
+                            fill: strokeColor,
+                            fontSize: 10,
+                            position: "top",
+                            fontWeight: 600,
+                          }}
+                        />
+                      );
+                    })}
+
                     <Line
                       type="monotone"
                       dataKey="total_trade_value"
@@ -758,6 +747,12 @@ export const TradeAnalysisPage = () => {
               </div>
             </div>
           </div>
+
+          {/* Commodity Price Index Overlay & Benchmark Analysis */}
+          <CommodityOverlayChart
+            defaultReporter={appliedFilters.reporter === "ALL" ? "USA" : appliedFilters.reporter}
+            defaultFlow={appliedFilters.flow === "ALL" ? "X" : appliedFilters.flow}
+          />
 
           {/* Interactive Data Table Section */}
           <div style={styles.tableCard}>

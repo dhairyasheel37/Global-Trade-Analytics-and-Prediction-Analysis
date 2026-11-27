@@ -27,7 +27,7 @@ export default function ScopeNoticeBanner() {
             );
           }
         }
-      } catch (err) {
+      } catch {
         // graceful fallback to static verified message
       }
     };

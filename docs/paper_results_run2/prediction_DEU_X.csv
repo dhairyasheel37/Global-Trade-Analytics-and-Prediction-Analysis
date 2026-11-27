@@ -1,0 +1,6 @@
+model_key,display_name,model_order,is_selected,mae,rmse,mape,r2,aic,bic,baseline_mae,training_years,test_years,low_confidence_warning
+historical_mean_baseline,Historical Mean Baseline,N/A,False,140991712893.07,,,,,,140991712893.07,"[2017, 2018, 2019, 2020, 2021, 2022, 2023]","[2024, 2025]",
+linear_regression,Linear Regression (Trend Baseline),OLS + 6 Multi-Lags,False,94485861750.76,129331688955.21,5.78,-2.2658,486.55,487.93,140991712893.07,"[2017, 2018, 2019, 2020, 2021, 2022, 2023]","[2024, 2025]",
+random_forest,Random Forest Regressor (Non-Linear Ensemble),50 Trees (Depth 3),False,76159332631.27,99021779760.98,4.33,-0.9145,483.74,485.32,140991712893.07,"[2017, 2018, 2019, 2020, 2021, 2022, 2023]","[2024, 2025]",
+arima,"ARIMA(0, 1, 0) (Box-Jenkins Univariate)","ARIMA(0, 1, 0)",False,71566099214.53,75247642712.06,4.27,-0.1055,487.36,487.56,140991712893.07,"[2017, 2018, 2019, 2020, 2021, 2022, 2023]","[2024, 2025]",
+holt_winters,Holt-Winters (Damped Additive ETS),"ETS(A, Ad, N)",True,54310984289.79,60736632493.41,3.26,0.2797,514.37,515.89,140991712893.07,"[2017, 2018, 2019, 2020, 2021, 2022, 2023]","[2024, 2025]",

@@ -6,7 +6,6 @@ import {
   TrendingUp,
   ArrowLeftRight,
   BarChart3,
-  Layers,
   ArrowUpRight,
   ArrowDownRight,
   ExternalLink,

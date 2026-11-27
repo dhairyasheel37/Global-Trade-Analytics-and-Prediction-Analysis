@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   Globe2,
   ArrowUpRight,
@@ -7,14 +8,13 @@ import {
   Scale,
   Percent,
   TrendingUp,
-  Package,
   Users,
   Info,
   Filter,
   RotateCcw,
   AlertCircle,
   Layers,
-  HelpCircle,
+  Star,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -27,18 +27,9 @@ import {
   Legend,
 } from "recharts";
 import ScopeNoticeBanner from "../components/ScopeNoticeBanner";
+import { TradeConcentrationRiskCard } from "../components/risk/TradeConcentrationRiskCard";
 
-// Formatter for currency values
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const CountryAnalysisPage = () => {
   // Filter Options State
@@ -53,7 +44,6 @@ export const CountryAnalysisPage = () => {
   // Selected Country & Filters
   const [selectedReporter, setSelectedReporter] = useState("");
   const [selectedPartner, setSelectedPartner] = useState("ALL");
-  const [selectedProduct, setSelectedProduct] = useState("ALL");
   const [startYear, setStartYear] = useState("");
   const [endYear, setEndYear] = useState("");
 
@@ -63,27 +53,28 @@ export const CountryAnalysisPage = () => {
     start_year: "",
     end_year: "",
     partner: "ALL",
-    product: "ALL",
   });
 
   // Data States
   const [profile, setProfile] = useState(null);
   const [trendData, setTrendData] = useState([]);
   const [topPartnersData, setTopPartnersData] = useState(null);
-  const [topProductsData, setTopProductsData] = useState(null);
 
-  // UI States
+  // UI & Watchlist States
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [pinnedEntry, setPinnedEntry] = useState(null);
+  const [pinSaving, setPinSaving] = useState(false);
 
   // 1. Fetch Filter Options on Mount
   useEffect(() => {
+    let cancelled = false;
     const fetchOptions = async () => {
       try {
         const res = await api.get("/dashboard/filter-options");
+        if (cancelled) return;
         setFilterOptions(res.data);
         if (res.data.reporters.length > 0) {
-          // Default to USA or first available reporter
           const defaultRep = res.data.reporters.find((r) => r.iso === "USA")?.iso || res.data.reporters[0].iso;
           const firstYr = res.data.years[0];
           const lastYr = res.data.years[res.data.years.length - 1];
@@ -102,65 +93,90 @@ export const CountryAnalysisPage = () => {
       }
     };
     fetchOptions();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // 2. Fetch Country Profile, Trend, Granular Partners, and Granular Products
-  const fetchCountryData = useCallback(async () => {
+  // 2. Fetch Country Profile, Trend, Bilateral Partners & Watchlist state
+  useEffect(() => {
     if (!appliedParams.reporter) return;
+    let cancelled = false;
 
-    setLoading(true);
-    setError(null);
-
-    const profileParams = {
-      reporter: appliedParams.reporter,
-    };
+    const profileParams = { reporter: appliedParams.reporter };
     if (appliedParams.start_year) profileParams.start_year = appliedParams.start_year;
     if (appliedParams.end_year) profileParams.end_year = appliedParams.end_year;
     if (appliedParams.partner && appliedParams.partner !== "ALL") profileParams.partner = appliedParams.partner;
-    if (appliedParams.product && appliedParams.product !== "ALL") profileParams.product = appliedParams.product;
 
-    const breakdownParams = {
-      reporter: appliedParams.reporter,
-    };
+    const breakdownParams = { reporter: appliedParams.reporter };
     if (appliedParams.start_year) breakdownParams.start_year = appliedParams.start_year;
     if (appliedParams.end_year) breakdownParams.end_year = appliedParams.end_year;
 
-    try {
-      const [profRes, trendRes, partnersRes, productsRes] = await Promise.all([
-        api.get("/country-analysis/profile", { params: profileParams }),
-        api.get("/country-analysis/trend", { params: profileParams }),
-        api.get("/country-analysis/partners", { params: breakdownParams }),
-        api.get("/country-analysis/products", { params: breakdownParams }),
-      ]);
+    Promise.all([
+      api.get("/country-analysis/profile", { params: profileParams }),
+      api.get("/country-analysis/trend", { params: profileParams }),
+      api.get("/country-analysis/partners", { params: breakdownParams }),
+      api.get("/workspace/watchlists").catch(() => ({ data: [] })),
+    ])
+      .then(([profRes, trendRes, partnersRes, wlRes]) => {
+        if (cancelled) return;
+        setProfile(profRes.data);
+        setTrendData(trendRes.data);
+        setTopPartnersData(partnersRes.data);
+        setError(null);
+        const match = (wlRes.data || []).find(
+          (w) => w.reporter_iso === appliedParams.reporter && w.item_type === "COUNTRY"
+        );
+        setPinnedEntry(match || null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Country analysis fetch error:", err);
+        setError(
+          err.response?.data?.detail || "Failed to load country analysis data. Please check connection."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-      setProfile(profRes.data);
-      setTrendData(trendRes.data);
-      setTopPartnersData(partnersRes.data);
-      setTopProductsData(productsRes.data);
-    } catch (err) {
-      console.error("Country analysis fetch error:", err);
-      setError(
-        err.response?.data?.detail || "Failed to load country analysis data. Please check connection."
-      );
-    } finally {
-      setLoading(false);
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [appliedParams]);
 
-  useEffect(() => {
-    fetchCountryData();
-  }, [fetchCountryData]);
+  const handleTogglePin = async () => {
+    if (!profile || pinSaving) return;
+    setPinSaving(true);
+    try {
+      if (pinnedEntry) {
+        await api.delete(`/workspace/watchlists/${pinnedEntry.id}`);
+        setPinnedEntry(null);
+      } else {
+        const res = await api.post("/workspace/watchlists", {
+          item_type: "COUNTRY",
+          reporter_iso: profile.reporter_iso,
+          product_code: "TOTAL",
+          label: profile.reporter_name || profile.reporter_iso,
+        });
+        setPinnedEntry(res.data);
+      }
+    } catch (err) {
+      console.error("Watchlist toggle failed:", err);
+    } finally {
+      setPinSaving(false);
+    }
+  };
 
   // Form Handlers with Immediate Auto-Fetch
   const handleReporterChange = (newIso) => {
     setSelectedReporter(newIso);
     setSelectedPartner("ALL");
-    setSelectedProduct("ALL");
+    setLoading(true);
     setAppliedParams((prev) => ({
       ...prev,
       reporter: newIso,
       partner: "ALL",
-      product: "ALL",
     }));
   };
 
@@ -172,30 +188,6 @@ export const CountryAnalysisPage = () => {
     }));
   };
 
-  const handleProductChange = (newProduct) => {
-    setSelectedProduct(newProduct);
-    setAppliedParams((prev) => ({
-      ...prev,
-      product: newProduct,
-    }));
-  };
-
-  const handleStartYearChange = (newYear) => {
-    setStartYear(newYear);
-    setAppliedParams((prev) => ({
-      ...prev,
-      start_year: newYear,
-    }));
-  };
-
-  const handleEndYearChange = (newYear) => {
-    setEndYear(newYear);
-    setAppliedParams((prev) => ({
-      ...prev,
-      end_year: newYear,
-    }));
-  };
-
   const handleApply = (e) => {
     if (e) e.preventDefault();
     if (!selectedReporter) return;
@@ -204,7 +196,6 @@ export const CountryAnalysisPage = () => {
       start_year: startYear,
       end_year: endYear,
       partner: selectedPartner,
-      product: selectedProduct,
     });
   };
 
@@ -214,7 +205,6 @@ export const CountryAnalysisPage = () => {
     const lastYr = filterOptions.years[filterOptions.years.length - 1] || "";
     setSelectedReporter(defaultRep);
     setSelectedPartner("ALL");
-    setSelectedProduct("ALL");
     setStartYear(firstYr);
     setEndYear(lastYr);
     setAppliedParams({
@@ -222,20 +212,42 @@ export const CountryAnalysisPage = () => {
       start_year: firstYr,
       end_year: lastYr,
       partner: "ALL",
-      product: "ALL",
     });
   };
 
   return (
     <div style={styles.container}>
       {/* Header */}
-      <div style={styles.header}>
+      <div style={{ ...styles.header, justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
         <div>
           <h1 style={styles.pageTitle}>Country Trade Profile</h1>
           <p style={styles.pageSubtitle}>
             Comprehensive trade indicators, historical trends, and bilateral exposure profile
           </p>
         </div>
+        {profile && (
+          <button
+            type="button"
+            onClick={handleTogglePin}
+            disabled={pinSaving}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              padding: "8px 14px",
+              borderRadius: "8px",
+              border: pinnedEntry ? "1px solid #fbbf24" : "1px solid #334155",
+              backgroundColor: pinnedEntry ? "rgba(251,191,36,0.14)" : "#1e293b",
+              color: pinnedEntry ? "#fbbf24" : "#e2e8f0",
+              fontSize: "13px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            <Star size={15} fill={pinnedEntry ? "#fbbf24" : "none"} color={pinnedEntry ? "#fbbf24" : "#94a3b8"} />
+            <span>{pinnedEntry ? "Pinned to Watchlist" : `Pin ${profile.reporter_iso} to Watchlist`}</span>
+          </button>
+        )}
       </div>
 
       {/* Scope Notice Banner */}
@@ -285,25 +297,6 @@ export const CountryAnalysisPage = () => {
             </select>
           </div>
 
-          {/* Product Category */}
-          <div style={styles.filterGroup}>
-            <label style={styles.filterLabel}>Product Category</label>
-            <select
-              value={selectedProduct}
-              onChange={(e) => handleProductChange(e.target.value)}
-              style={styles.select}
-            >
-              {filterOptions.products && filterOptions.products.length > 0 ? (
-                filterOptions.products.map((p) => (
-                  <option key={p.code} value={p.code}>
-                    {p.desc} ({p.code})
-                  </option>
-                ))
-              ) : (
-                <option value="ALL">All Commodities (TOTAL aggregate)</option>
-              )}
-            </select>
-          </div>
 
           {/* Start Year */}
           <div style={styles.filterGroup}>
@@ -555,91 +548,52 @@ export const CountryAnalysisPage = () => {
             </div>
           </div>
 
-          {/* Top Partners & Top Products Sections */}
-          <div style={styles.gridTwo}>
-            {/* Top Partners Section */}
-            <div style={styles.detailCard}>
-              <div style={styles.detailHeader}>
-                <div style={styles.detailTitleGroup}>
-                  <Users size={18} color="#60a5fa" />
-                  <h3 style={styles.detailTitle}>Top Trading Partners</h3>
-                </div>
-              </div>
+          {/* Trade Concentration Risk Index (TCRI) Card */}
+          <TradeConcentrationRiskCard
+            reporter={appliedParams.reporter || "USA"}
+            year={appliedParams.end_year ? Number(appliedParams.end_year) : 2024}
+          />
 
-              {!topPartnersData?.has_granular_data ? (
-                <div style={styles.limitationNotice}>
-                  <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
-                  <span>
-                    {topPartnersData?.message || "Granular partner/product data has not been uploaded for this reporter."}
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <div style={styles.subsetNotice} data-testid="top-partners-subset-notice">
-                    <Info size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
-                    <span>
-                      <strong style={{ color: "#38bdf8" }}>Granular Tracked Subset:</strong> Bilateral totals reflect uploaded data across 4 tracked commodity chapters (HS 30, 84, 85, 87; 2018–2024), representing a sample subset rather than a reconciliation of {profile?.reporter_name || "this country"}&apos;s full multi-commodity World baseline.
-                    </span>
-                  </div>
-                  <div style={styles.itemList}>
-                    {topPartnersData.partners.map((item, idx) => (
-                      <div key={idx} style={styles.itemRow}>
-                        <div style={styles.itemMeta}>
-                          <span style={styles.itemName}>{item.partner_desc}</span>
-                          <span style={styles.itemCode}>ISO: {item.partner_iso}</span>
-                        </div>
-                        <div style={styles.itemStats}>
-                          <span style={styles.itemValue}>{formatCurrency(item.trade_value)}</span>
-                          <span style={styles.itemShare}>{item.share_percentage}% Share</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
+          {/* Top Bilateral Trading Partners Section */}
+          <div style={styles.detailCard}>
+            <div style={styles.detailHeader}>
+              <div style={styles.detailTitleGroup}>
+                <Users size={18} color="#60a5fa" />
+                <h3 style={styles.detailTitle}>Top Bilateral Trading Partners</h3>
+              </div>
             </div>
 
-            {/* Top Products Section */}
-            <div style={styles.detailCard}>
-              <div style={styles.detailHeader}>
-                <div style={styles.detailTitleGroup}>
-                  <Package size={18} color="#f59e0b" />
-                  <h3 style={styles.detailTitle}>Top Traded Commodities</h3>
-                </div>
+            {!topPartnersData?.has_granular_data ? (
+              <div style={styles.limitationNotice}>
+                <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+                <span>
+                  {topPartnersData?.message || "Bilateral partner trade observations are recorded as World aggregate for this country."}
+                </span>
               </div>
-
-              {!topProductsData?.has_granular_data ? (
-                <div style={styles.limitationNotice}>
-                  <Info size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
+            ) : (
+              <>
+                <div style={styles.subsetNotice} data-testid="top-partners-subset-notice">
+                  <Info size={15} color="#38bdf8" style={{ flexShrink: 0 }} />
                   <span>
-                    {topProductsData?.message || "Granular partner/product data has not been uploaded for this reporter."}
+                    <strong style={{ color: "#38bdf8" }}>Macro Bilateral Corridors:</strong> Bilateral partner totals reflect authoritative national merchandise trade flows (cmdCode = TOTAL aggregate).
                   </span>
                 </div>
-              ) : (
-                <>
-                  <div style={styles.subsetNotice} data-testid="top-products-subset-notice">
-                    <Info size={15} color="#f59e0b" style={{ flexShrink: 0 }} />
-                    <span>
-                      <strong style={{ color: "#f59e0b" }}>Granular Tracked Subset:</strong> Commodity totals reflect the 4 tracked HS chapters across bilateral partner countries (2018–2024), representing a granular subset of {profile?.reporter_name || "this country"}&apos;s overall trade.
-                    </span>
-                  </div>
-                  <div style={styles.itemList}>
-                    {topProductsData.products.map((item, idx) => (
-                      <div key={idx} style={styles.itemRow}>
-                        <div style={styles.itemMeta}>
-                          <span style={styles.itemName}>{item.cmd_desc}</span>
-                          <span style={styles.itemCode}>Code: {item.cmd_code}</span>
-                        </div>
-                        <div style={styles.itemStats}>
-                          <span style={styles.itemValue}>{formatCurrency(item.trade_value)}</span>
-                          <span style={styles.itemShare}>{item.share_percentage}% Share</span>
-                        </div>
+                <div style={styles.itemList}>
+                  {topPartnersData.partners.map((item, idx) => (
+                    <div key={idx} style={styles.itemRow}>
+                      <div style={styles.itemMeta}>
+                        <span style={styles.itemName}>{item.partner_desc}</span>
+                        <span style={styles.itemCode}>ISO: {item.partner_iso}</span>
                       </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+                      <div style={styles.itemStats}>
+                        <span style={styles.itemValue}>{formatCurrency(item.trade_value)}</span>
+                        <span style={styles.itemShare}>{item.share_percentage}% Share</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

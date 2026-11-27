@@ -1,6 +1,12 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
+
+const TradeCopilotDrawer = lazy(() =>
+  import("../copilot/TradeCopilotDrawer").then((m) => ({
+    default: m.TradeCopilotDrawer,
+  }))
+);
 
 export const AppLayout = () => {
   return (
@@ -9,6 +15,9 @@ export const AppLayout = () => {
       <main style={styles.mainContent}>
         <Outlet />
       </main>
+      <Suspense fallback={null}>
+        <TradeCopilotDrawer />
+      </Suspense>
     </div>
   );
 };

@@ -1,27 +1,18 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
-  BrainCircuit,
   TrendingUp,
   AlertTriangle,
   Info,
   Filter,
   Play,
-  CheckCircle2,
   AlertCircle,
-  HelpCircle,
   Layers,
   Sparkles,
   BarChart2,
   Calendar,
-  DollarSign,
-  Percent,
   Award,
-  Sliders,
-  Cpu,
-  GitCompare,
-  Activity,
-  ArrowUpRight,
   Check,
 } from "lucide-react";
 import {
@@ -36,17 +27,7 @@ import {
   Legend,
 } from "recharts";
 
-// Formatter for large currency values
-const formatCurrency = (val) => {
-  if (val === null || val === undefined || isNaN(val)) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 const formatNumber = (val, decimals = 1) => {
   if (val === null || val === undefined || isNaN(val)) return "—";
@@ -87,37 +68,44 @@ export const PredictionPage = () => {
   }, []);
 
   // 2. Fetch Prediction Results
-  const fetchPrediction = useCallback(async () => {
+  useEffect(() => {
     if (!appliedParams.reporter) return;
+    let cancelled = false;
 
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await api.get("/prediction/predict", {
+    api
+      .get("/prediction/predict", {
         params: {
           reporter: appliedParams.reporter,
           flow: appliedParams.flow,
           forecast_years: appliedParams.forecast_years,
         },
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setPredictionData(res.data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Prediction fetch error:", err);
+          setError(
+            err.response?.data?.detail || "Failed to generate prediction models. Please verify selection."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
-      setPredictionData(res.data);
-    } catch (err) {
-      console.error("Prediction fetch error:", err);
-      setError(
-        err.response?.data?.detail || "Failed to generate prediction models. Please verify selection."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedParams]);
 
-  useEffect(() => {
-    fetchPrediction();
-  }, [fetchPrediction]);
+    return () => {
+      cancelled = true;
+    };
+  }, [appliedParams]);
 
   const handleRunPrediction = (e) => {
     e.preventDefault();
+    setLoading(true);
     setAppliedParams({
       reporter: selectedReporter,
       flow: selectedFlow,
@@ -140,11 +128,11 @@ export const PredictionPage = () => {
   const candidateModels = [
     {
       key: "linear_regression",
-      name: "Linear Regression",
-      family: "Machine Learning (OLS)",
-      familyBadge: "ML / OLS",
+      name: "Ridge L2 Regression",
+      family: "Machine Learning (Ridge L2)",
+      familyBadge: "ML / Ridge",
       badgeColor: "#3b82f6",
-      order: lrModel?.model_order || "Degree 1 OLS",
+      order: lrModel?.model_order || "Ridge L2 (a=5.0) + 6 Multi-Lags",
       model: lrModel,
       color: "#3b82f6",
     },

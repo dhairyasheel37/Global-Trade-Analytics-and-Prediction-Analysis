@@ -691,7 +691,7 @@ Transitioned the platform from an offline historical archive into an **automated
   - Computes displaced trade volume $V_{\text{lost}} = V_{\text{baseline}} - V_{\text{simulated}}$ and redirects a configurable diversion fraction (default $40\%$) to top alternative global suppliers based on empirical baseline market shares.
 - **Multi-Year Trajectory Projections**:
   - Combines historical trade data (2018–2023) with forward trajectory projections (2024–2028), overlaying baseline CAGR trends with post-shock simulated paths.
-- **Laffer-Style Sensitivity Curve**:
+- **Tariff Sensitivity & Revenue Yield Curve**:
   - Evaluates tariff rates from $0\%$ to $50\%$ to map out the customs revenue peak against escalating import volume contraction.
 - **REST Endpoints** in [backend/app/api/simulator.py](backend/app/api/simulator.py):
   - `POST /api/simulator/run`: Executes what-if simulations with user-defined parameters.
@@ -719,7 +719,7 @@ Transitioned the platform from an offline historical archive into an **automated
 - **Dynamic Recharts Visualizations**:
   - **Multi-Year Trajectory Chart**: Baseline Imports vs. Simulated Post-Shock Imports with shaded delta area and annual customs revenue line.
   - **Trade Diversion Bar Chart**: Horizontal bar visualization showing top third-party substitute supplier nations and diverted dollar gains.
-  - **Tariff vs. Revenue Sensitivity Curve**: Dual-axis line chart illustrating the Laffer-style revenue peak versus import volume loss percentage.
+  - **Tariff vs. Revenue Sensitivity Curve**: Dual-axis line chart illustrating the revenue peak versus import volume loss percentage.
 - **Automated Policy Executive Briefing Card**:
   - Synthesizes key economic findings, consumer price pass-through pressures, fiscal revenue yields, and geopolitical diversion winners in natural language.
   - One-click actions to **Download Scenario CSV Report** and **Copy JSON Specification**.
@@ -743,7 +743,7 @@ Transitioned the platform from an offline historical archive into an **automated
 *Figure 11: Scenario Simulator & Tariff Impact Analysis portal featuring curated policy presets, interactive shock sliders, impact KPI scorecards, and multi-year trajectory charts.*
 
 ![Scenario Simulator Sensitivity & Policy Briefing](docs/screenshots/scenario_simulator_sensitivity_and_briefing.png)
-*Figure 12: Tariff vs. Revenue Sensitivity Curve (Laffer Peak) and Automated Policy Executive Briefing card with CSV export and JSON copy capabilities.*
+*Figure 12: Tariff vs. Revenue Sensitivity Curve and Automated Policy Executive Briefing card with CSV export and JSON copy capabilities.*
 
 ---
 
@@ -785,7 +785,7 @@ The forecasting layer has been enhanced with dedicated univariate time-series mo
   - Distinct color-coded trajectories: Solid Emerald for Historical Actuals, Blue for Linear Regression, Amber for Random Forest, Purple for ARIMA, and Cyan for Holt-Winters ETS.
 - **Projections & Diagnostics Dual-Panel Grid**:
   - Single-model view: Displays Future Forecast Projections table (Forecast, 95% Range, YoY Growth) and model-specific parameter diagnostics (ARIMA order/coefficients, Holt-Winters smoothing weights $\alpha, \beta, \phi$, or ML lag importances).
-  - Multi-model view: Displays Multi-Model Forecast Consensus Matrix comparing predictions side-by-side with Consensus Mean and model spread, accompanied by the Forecasting Methodology Reference.
+  - Multi-model view: Displays Multi-Model Forecast Comparison Matrix comparing predictions side-by-side across all 4 models, accompanied by the Forecasting Methodology Reference.
 
 ---
 
@@ -816,7 +816,7 @@ The forecasting layer has been enhanced with dedicated univariate time-series mo
 *Figure 16: Future Forecast Projections table and ARIMA parameter diagnostics panel.*
 
 ![Multi-Model Forecast Consensus Matrix](docs/screenshots/ml_consensus_matrix_panels.png)
-*Figure 17: Multi-Model Forecast Consensus Matrix comparing projections side-by-side with consensus mean and architectural methodology reference cards.*
+*Figure 17: Multi-Model Forecast Comparison Matrix comparing projections side-by-side with lowest-MAE selection and architectural methodology reference cards.*
 
 ---
 

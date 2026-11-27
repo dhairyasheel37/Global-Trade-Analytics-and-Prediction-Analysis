@@ -1,7 +1,8 @@
 """
 Centralized Query Helpers for TradeRecordV2.
 Provides unified filtering, joins with Country and Product, and guarantees
-zero double-counting between aggregate (World/TOTAL) and granular data.
+macro-level aggregate queries using ONLY the 'TOTAL' commodity code.
+Zero double-counting between macro World aggregate ('W00') and bilateral partners.
 """
 from typing import Optional
 from sqlalchemy.orm import aliased, Session, Query
@@ -35,22 +36,21 @@ def get_trade_v2_base_query(
     end_year: Optional[int] = None,
     partner: Optional[str] = None,
     product: Optional[str] = None,
+    bilateral_only: bool = False,
 ) -> Query:
     """
     Builds a query on TradeRecordV2 joined with Country (reporter, partner) and Product.
 
-    CRITICAL DOUBLE-COUNTING PREVENTION:
-    - If neither a specific partner nor a specific product is requested:
-      Default to PartnerCountry.iso_code == 'W00' AND ProductEntity.product_code == 'TOTAL'.
-      This returns the exact baseline aggregate series with 0.00 double-counting.
-    - If a specific partner IS requested (e.g. 'USA'):
-      Filter PartnerCountry.iso_code == partner.
-      If product is also specified, filter ProductEntity.product_code == product.
-      Otherwise, allow all granular products for that partner.
-    - If a specific product IS requested (e.g. '30'):
-      Filter ProductEntity.product_code == product.
-      If partner is also specified, filter PartnerCountry.iso_code == partner.
-      Otherwise, allow all granular partners for that product.
+    CRITICAL MACRO-LEVEL ANALYTICS CONSTRAINTS:
+    - ALL active analytics queries retrieve ONLY product_code == 'TOTAL'.
+      HS2 chapters (30, 84, 85, 87) and any non-TOTAL commodities are strictly isolated.
+    - Zero double-counting between World ('W00') aggregate and bilateral partner records:
+      - If partner is None, 'W00', or 'ALL' (and not bilateral_only):
+        Filters PartnerCountry.iso_code == 'W00'.
+      - If bilateral_only is True, or partner in ('BILATERAL', 'ALL_PARTNERS'):
+        Filters PartnerCountry.iso_code != 'W00'.
+      - If a specific partner ISO is requested (e.g. 'USA'):
+        Filters PartnerCountry.iso_code == partner.
     """
     query = (
         db.query(TradeRecordV2)
@@ -85,26 +85,22 @@ def get_trade_v2_base_query(
     if ey is not None:
         conditions.append(TradeRecordV2.year <= ey)
 
-    # Double counting prevention & Granular vs Aggregate routing
-    if par is None and prod is None:
-        # Default top-level view: World aggregate + TOTAL commodity
-        conditions.append(PartnerCountry.iso_code == "W00")
-        conditions.append(ProductEntity.product_code == "TOTAL")
+    # UNCONDITIONAL MACRO RULE: Only TOTAL commodity aggregate records
+    conditions.append(ProductEntity.product_code == "TOTAL")
+
+    # If caller specifically requested a non-TOTAL product, enforce that filter
+    # so that queries looking for decommissioned granular codes return 0 rows
+    if prod is not None and prod != "TOTAL":
+        conditions.append(ProductEntity.product_code == prod)
+
+    # Partner routing and World aggregate isolation
+    if bilateral_only or par in ("BILATERAL", "ALL_PARTNERS"):
+        conditions.append(PartnerCountry.iso_code != "W00")
+    elif par is not None and par not in ("ALL", "W00", "WORLD"):
+        conditions.append(PartnerCountry.iso_code == par)
     else:
-        if par is not None:
-            conditions.append(PartnerCountry.iso_code == par)
-            if prod is None:
-                if par == "W00":
-                    conditions.append(ProductEntity.product_code == "TOTAL")
-                else:
-                    conditions.append(ProductEntity.product_code != "TOTAL")
-        if prod is not None:
-            conditions.append(ProductEntity.product_code == prod)
-            if par is None:
-                if prod == "TOTAL":
-                    conditions.append(PartnerCountry.iso_code == "W00")
-                else:
-                    conditions.append(PartnerCountry.iso_code != "W00")
+        # Default top-level view: World aggregate
+        conditions.append(PartnerCountry.iso_code == "W00")
 
     if conditions:
         query = query.filter(and_(*conditions))

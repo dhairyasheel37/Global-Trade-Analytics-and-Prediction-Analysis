@@ -36,12 +36,10 @@ def compare_countries(
     """
     Compares two countries side-by-side by composing existing validated Country Analysis
     functions (get_country_profile, get_country_partners, get_country_products, get_country_trend).
-    
-    Adheres strictly to the dataset dual-tier architecture:
-    - 4 granular reporters (IND, USA, CHN, DEU) have bilateral partners and HS2 commodities.
-    - 186 reporters have baseline World/TOTAL aggregate data.
-    - Never invents or estimates partner/commodity data for aggregate reporters.
-    - Difference metrics strictly follow direction: Country A - Country B.
+
+    Adheres strictly to Pipeline A macro isolation (World/TOTAL aggregates + verified bilateral corridors)
+    and never fabricates partner breakdowns where bilateral data is absent.
+    Difference metrics strictly follow direction: Country A - Country B.
     """
     if not countryA or not countryA.strip():
         raise HTTPException(

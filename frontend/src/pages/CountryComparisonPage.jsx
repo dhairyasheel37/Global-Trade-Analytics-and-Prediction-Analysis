@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   ArrowLeftRight,
   TrendingUp,
@@ -8,7 +9,6 @@ import {
   RotateCcw,
   AlertCircle,
   Activity,
-  Globe2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -21,17 +21,7 @@ import {
   Legend,
 } from "recharts";
 
-// Formatter for currency values
-const formatCurrency = (val) => {
-  if (val === null || val === undefined) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(2)} K`;
-  return `${sign}$${abs.toFixed(2)}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 export const CountryComparisonPage = () => {
   // Filter Options State (from /api/dashboard/filter-options)
@@ -81,46 +71,46 @@ export const CountryComparisonPage = () => {
     fetchOptions();
   }, []);
 
-  // 2. Fetch Comparison Data
-  const fetchComparison = useCallback(
-    async (cA, cB, sY, eY) => {
-      if (!cA || !cB) return;
+  // 2. Fetch Comparison Data when selection changes
+  useEffect(() => {
+    if (!countryA || !countryB || optionsLoading) return;
 
-      if (cA.trim().toUpperCase() === cB.trim().toUpperCase()) {
+    if (countryA.trim().toUpperCase() === countryB.trim().toUpperCase()) {
+      Promise.resolve().then(() => {
         setError("Country A and Country B must be different countries. Please choose distinct economies to compare.");
         setComparisonData(null);
-        return;
-      }
+      });
+      return;
+    }
 
-      try {
-        setLoading(true);
-        setError(null);
+    let cancelled = false;
+    const params = { countryA, countryB };
+    if (startYear) params.start_year = parseInt(startYear, 10);
+    if (endYear) params.end_year = parseInt(endYear, 10);
 
-        const params = { countryA: cA, countryB: cB };
-        if (sY) params.start_year = parseInt(sY, 10);
-        if (eY) params.end_year = parseInt(eY, 10);
-
-        const res = await api.get("/country-comparison", { params });
+    api
+      .get("/country-comparison", { params })
+      .then((res) => {
+        if (cancelled) return;
         setComparisonData(res.data);
-      } catch (err) {
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
         console.error("Comparison fetch error:", err);
         const detail =
           err.response?.data?.detail || "Failed to load country comparison data. Please verify your selection.";
         setError(detail);
         setComparisonData(null);
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-  // Trigger fetch whenever selection changes
-  useEffect(() => {
-    if (countryA && countryB && !optionsLoading) {
-      fetchComparison(countryA, countryB, startYear, endYear);
-    }
-  }, [countryA, countryB, startYear, endYear, optionsLoading, fetchComparison]);
+    return () => {
+      cancelled = true;
+    };
+  }, [countryA, countryB, startYear, endYear, optionsLoading]);
 
   // Swap Country A and Country B
   const handleSwap = () => {

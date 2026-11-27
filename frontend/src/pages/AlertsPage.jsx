@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import api from "../api/client";
+import { useAuth } from "../context/useAuth";
 import {
-  Bell,
   Calendar,
   ShieldAlert,
   Send,
@@ -15,21 +15,14 @@ import {
   Filter,
   Check,
   X,
-  Mail,
   RefreshCw,
   FileText,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
-  Activity,
-  Layers,
-  Info,
   Server,
-  Settings,
-  Key,
 } from "lucide-react";
 
 export const AlertsPage = () => {
+  const { isAdmin } = useAuth();
   // Navigation tabs
   const [activeTab, setActiveTab] = useState("briefings"); // 'briefings', 'rules', 'feed', 'outbox'
 
@@ -128,45 +121,53 @@ export const AlertsPage = () => {
     fetchFilterOptions();
   }, []);
 
-  // Fetch Summary Stats & Tab Data
-  const refreshData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [statsRes, smtpRes] = await Promise.all([
-        api.get("/alerts/summary-stats"),
-        api.get("/alerts/smtp-config").catch(() => ({ data: null })),
-      ]);
-      setSummaryStats(statsRes.data);
-      if (smtpRes && smtpRes.data) {
-        setSmtpConfig(smtpRes.data);
-      }
-
-      if (activeTab === "briefings") {
-        const res = await api.get("/alerts/briefings");
-        setBriefings(res.data);
-      } else if (activeTab === "rules") {
-        const res = await api.get("/alerts/rules");
-        setRules(res.data);
-      } else if (activeTab === "feed") {
-        const params = {};
-        if (notifStatusFilter !== "ALL") params.status = notifStatusFilter;
-        if (notifSeverityFilter !== "ALL") params.severity = notifSeverityFilter;
-        const res = await api.get("/alerts/notifications", { params });
-        setNotifications(res.data);
-      } else if (activeTab === "outbox") {
-        const res = await api.get("/alerts/outbox");
-        setOutboxLogs(res.data);
-      }
-    } catch (err) {
-      console.error("Failed to fetch alerts data:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, notifStatusFilter, notifSeverityFilter]);
+  // Fetch Summary Stats & Tab Data cleanly via nonce refresh
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const refreshData = useCallback(() => {
+    setRefreshNonce((n) => n + 1);
+  }, []);
 
   useEffect(() => {
-    refreshData();
-  }, [refreshData]);
+    let cancelled = false;
+    const loadData = async () => {
+      try {
+        const [statsRes, smtpRes] = await Promise.all([
+          api.get("/alerts/summary-stats"),
+          api.get("/alerts/smtp-config").catch(() => ({ data: null })),
+        ]);
+        if (cancelled) return;
+        setSummaryStats(statsRes.data);
+        if (smtpRes && smtpRes.data) {
+          setSmtpConfig(smtpRes.data);
+        }
+
+        if (activeTab === "briefings") {
+          const res = await api.get("/alerts/briefings");
+          if (!cancelled) setBriefings(res.data);
+        } else if (activeTab === "rules") {
+          const res = await api.get("/alerts/rules");
+          if (!cancelled) setRules(res.data);
+        } else if (activeTab === "feed") {
+          const params = {};
+          if (notifStatusFilter !== "ALL") params.status = notifStatusFilter;
+          if (notifSeverityFilter !== "ALL") params.severity = notifSeverityFilter;
+          const res = await api.get("/alerts/notifications", { params });
+          if (!cancelled) setNotifications(res.data);
+        } else if (activeTab === "outbox") {
+          const res = await api.get("/alerts/outbox");
+          if (!cancelled) setOutboxLogs(res.data);
+        }
+      } catch (err) {
+        console.error("Failed to fetch alerts data:", err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, notifStatusFilter, notifSeverityFilter, refreshNonce]);
 
   // Show banner alert message
   const showBanner = (msg, isError = false) => {
@@ -196,7 +197,7 @@ export const AlertsPage = () => {
         is_active: !schedule.is_active,
       });
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to toggle briefing schedule.", true);
     }
   };
@@ -207,7 +208,7 @@ export const AlertsPage = () => {
       await api.delete(`/alerts/briefings/${id}`);
       showBanner("Briefing schedule deleted.");
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to delete briefing.", true);
     }
   };
@@ -260,7 +261,7 @@ export const AlertsPage = () => {
       await api.delete(`/alerts/rules/${id}`);
       showBanner("Alert rule deleted.");
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to delete alert rule.", true);
     }
   };
@@ -269,7 +270,7 @@ export const AlertsPage = () => {
     try {
       await api.put(`/alerts/rules/${rule.id}`, { is_active: !rule.is_active });
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to toggle rule.", true);
     }
   };
@@ -282,7 +283,7 @@ export const AlertsPage = () => {
         `Audit completed! Evaluated ${res.data.rules_evaluated} rules. Triggered ${res.data.alerts_triggered_count} new alerts.`
       );
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to evaluate rules.", true);
     } finally {
       setActionLoading(false);
@@ -295,7 +296,7 @@ export const AlertsPage = () => {
       await api.post(`/alerts/notifications/${id}/resolve`);
       showBanner("Alert marked as RESOLVED.");
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to resolve alert.", true);
     }
   };
@@ -305,7 +306,7 @@ export const AlertsPage = () => {
       await api.post(`/alerts/notifications/${id}/acknowledge`);
       showBanner("Alert marked as ACKNOWLEDGED.");
       refreshData();
-    } catch (err) {
+    } catch {
       showBanner("Failed to acknowledge alert.", true);
     }
   };
@@ -340,7 +341,7 @@ export const AlertsPage = () => {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-    } catch (err) {
+    } catch {
       showBanner("Failed to download PDF attachment.", true);
     }
   };
@@ -442,24 +443,26 @@ export const AlertsPage = () => {
         </div>
 
         <div style={styles.headerActions}>
-          <button
-            type="button"
-            onClick={openSmtpModal}
-            style={{
-              ...styles.actionBtnOutline,
-              borderColor: smtpConfig.is_configured ? "#10b981" : "#f59e0b",
-              color: smtpConfig.is_configured ? "#34d399" : "#fbbf24",
-              backgroundColor: smtpConfig.is_configured ? "rgba(16, 185, 129, 0.1)" : "rgba(245, 158, 11, 0.1)",
-            }}
-            title="Configure SMTP Server or inspect connection"
-          >
-            <Server size={14} />
-            <span>
-              {smtpConfig.is_configured
-                ? `SMTP: ${smtpConfig.host}:${smtpConfig.port}`
-                : "SMTP: Dev Outbox (Configure)"}
-            </span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={openSmtpModal}
+              style={{
+                ...styles.actionBtnOutline,
+                borderColor: smtpConfig.is_configured ? "#10b981" : "#f59e0b",
+                color: smtpConfig.is_configured ? "#34d399" : "#fbbf24",
+                backgroundColor: smtpConfig.is_configured ? "rgba(16, 185, 129, 0.1)" : "rgba(245, 158, 11, 0.1)",
+              }}
+              title="Configure SMTP Server or inspect connection (Admin Only)"
+            >
+              <Server size={14} />
+              <span>
+                {smtpConfig.is_configured
+                  ? `SMTP: ${smtpConfig.host}:${smtpConfig.port}`
+                  : "SMTP: Dev Outbox (Configure)"}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleEvaluateRulesNow}
@@ -598,14 +601,16 @@ export const AlertsPage = () => {
                 Recurring high-resolution C-suite briefings delivering balance breakdowns and 2026–2030 predictions to email lists
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowBriefingModal(true)}
-              style={styles.primaryBtn}
-            >
-              <Plus size={15} />
-              <span>Schedule New Briefing</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowBriefingModal(true)}
+                style={styles.primaryBtn}
+              >
+                <Plus size={15} />
+                <span>Schedule New Briefing</span>
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -672,23 +677,29 @@ export const AlertsPage = () => {
                   </div>
 
                   <div style={styles.cardFooter}>
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerBriefing(b.id)}
-                      disabled={actionLoading}
-                      style={styles.triggerBtn}
-                    >
-                      <Play size={13} fill="#ffffff" />
-                      <span>Trigger Dispatch Now</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteBriefing(b.id)}
-                      style={styles.iconBtnDanger}
-                      title="Delete Schedule"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {isAdmin ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleTriggerBriefing(b.id)}
+                          disabled={actionLoading}
+                          style={styles.triggerBtn}
+                        >
+                          <Play size={13} fill="#ffffff" />
+                          <span>Trigger Dispatch Now</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBriefing(b.id)}
+                          style={styles.iconBtnDanger}
+                          title="Delete Schedule"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </>
+                    ) : (
+                      <span style={{ fontSize: "12px", color: "#94a3b8" }}>Admin required to trigger or modify schedules</span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -717,14 +728,16 @@ export const AlertsPage = () => {
                 <RefreshCw size={14} className={actionLoading ? "spin" : ""} />
                 <span>Evaluate Rules Now</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setShowRuleModal(true)}
-                style={styles.primaryBtn}
-              >
-                <Plus size={15} />
-                <span>Create Custom Rule</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setShowRuleModal(true)}
+                  style={styles.primaryBtn}
+                >
+                  <Plus size={15} />
+                  <span>Create Custom Rule</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -732,7 +745,7 @@ export const AlertsPage = () => {
           <div style={styles.presetSection}>
             <div style={styles.presetHeader}>
               <Sparkles size={16} color="#c084fc" />
-              <span style={styles.presetTitle}>Curated Trade Risk Threshold Presets (1-Click Activate)</span>
+              <span style={styles.presetTitle}>Curated Trade Risk Threshold Presets (Admin 1-Click Activate)</span>
             </div>
             <div style={styles.presetGrid}>
               <div style={styles.presetCard}>
@@ -745,23 +758,25 @@ export const AlertsPage = () => {
                 <p style={styles.presetDesc}>
                   Notifies immediately if United States merchandise trade deficit expands by over 20% compared to prior baseline year.
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleActivatePreset({
-                      title: "US Deficit Expansion > 20% YoY",
-                      rule_type: "DEFICIT_EXPANSION_YOY",
-                      reporter_iso: "USA",
-                      comparison_operator: ">",
-                      threshold_value: 20.0,
-                      severity: "CRITICAL",
-                      recipients: "alerts@macrotrade.org",
-                    })
-                  }
-                  style={styles.presetBtn}
-                >
-                  <Plus size={12} /> Activate Rule
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleActivatePreset({
+                        title: "US Deficit Expansion > 20% YoY",
+                        rule_type: "DEFICIT_EXPANSION_YOY",
+                        reporter_iso: "USA",
+                        comparison_operator: ">",
+                        threshold_value: 20.0,
+                        severity: "CRITICAL",
+                        recipients: "alerts@macrotrade.org",
+                      })
+                    }
+                    style={styles.presetBtn}
+                  >
+                    <Plus size={12} /> Activate Rule
+                  </button>
+                )}
               </div>
 
               <div style={styles.presetCard}>
@@ -774,23 +789,25 @@ export const AlertsPage = () => {
                 <p style={styles.presetDesc}>
                   Audits all sovereign exporters and flags severe outbound merchandise drops exceeding 15% YoY.
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleActivatePreset({
-                      title: "Major Export Contraction > 15% YoY",
-                      rule_type: "EXPORT_CONTRACTION_YOY",
-                      reporter_iso: "ALL",
-                      comparison_operator: ">",
-                      threshold_value: 15.0,
-                      severity: "WARNING",
-                      recipients: "alerts@macrotrade.org",
-                    })
-                  }
-                  style={styles.presetBtn}
-                >
-                  <Plus size={12} /> Activate Rule
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleActivatePreset({
+                        title: "Major Export Contraction > 15% YoY",
+                        rule_type: "EXPORT_CONTRACTION_YOY",
+                        reporter_iso: "ALL",
+                        comparison_operator: ">",
+                        threshold_value: 15.0,
+                        severity: "WARNING",
+                        recipients: "alerts@macrotrade.org",
+                      })
+                    }
+                    style={styles.presetBtn}
+                  >
+                    <Plus size={12} /> Activate Rule
+                  </button>
+                )}
               </div>
 
               <div style={styles.presetCard}>
@@ -803,23 +820,25 @@ export const AlertsPage = () => {
                 <p style={styles.presetDesc}>
                   Monitors structural balance flips when a surplus exporter transitions into negative net balance territory.
                 </p>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleActivatePreset({
-                      title: "Trade Balance Reversal",
-                      rule_type: "BALANCE_REVERSAL",
-                      reporter_iso: "ALL",
-                      comparison_operator: ">",
-                      threshold_value: 0.0,
-                      severity: "WARNING",
-                      recipients: "alerts@macrotrade.org",
-                    })
-                  }
-                  style={styles.presetBtn}
-                >
-                  <Plus size={12} /> Activate Rule
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleActivatePreset({
+                        title: "Trade Balance Reversal",
+                        rule_type: "BALANCE_REVERSAL",
+                        reporter_iso: "ALL",
+                        comparison_operator: ">",
+                        threshold_value: 0.0,
+                        severity: "WARNING",
+                        recipients: "alerts@macrotrade.org",
+                      })
+                    }
+                    style={styles.presetBtn}
+                  >
+                    <Plus size={12} /> Activate Rule
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -887,24 +906,27 @@ export const AlertsPage = () => {
                         </span>
                       </td>
                       <td style={styles.td}>
-                        <label style={styles.switch}>
+                        <label style={{ ...styles.switch, opacity: isAdmin ? 1 : 0.5, pointerEvents: isAdmin ? "auto" : "none" }}>
                           <input
                             type="checkbox"
                             checked={r.is_active}
-                            onChange={() => handleToggleRule(r)}
+                            disabled={!isAdmin}
+                            onChange={() => isAdmin && handleToggleRule(r)}
                           />
                           <span style={styles.slider}></span>
                         </label>
                       </td>
                       <td style={{ ...styles.td, textAlign: "right" }}>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRule(r.id)}
-                          style={styles.iconBtnDanger}
-                          title="Delete Rule"
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRule(r.id)}
+                            style={styles.iconBtnDanger}
+                            title="Delete Rule"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))

@@ -30,6 +30,7 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/*.corrupt_*
+data/backups/
 docs_backup_*/
 data/trade_data.db
 

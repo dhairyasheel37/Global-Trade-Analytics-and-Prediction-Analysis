@@ -1,22 +1,21 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   Globe2,
-  TrendingUp,
   BarChart3,
   Scale,
   Play,
   Pause,
-  RotateCcw,
   Search,
-  Filter,
-  Layers,
+  Info,
   ArrowUpRight,
   ArrowDownRight,
-  Info,
+  Share2,
 } from "lucide-react";
 import { WorldMap } from "../components/map/WorldMap";
 import { CountryMapDrawer } from "../components/map/CountryMapDrawer";
+import { TradeNetworkGraph } from "../components/network/TradeNetworkGraph";
 
 export const GlobalMapPage = () => {
   // State for Map Data
@@ -25,6 +24,7 @@ export const GlobalMapPage = () => {
   const [error, setError] = useState(null);
 
   // Filters & Controls
+  const [activeView, setActiveView] = useState("map"); // "map" | "network"
   const [selectedYear, setSelectedYear] = useState(""); // "" means all years
   const [activeMetric, setActiveMetric] = useState("total_trade"); // "total_trade" | "trade_balance" | "exports" | "imports"
   const [selectedCountry, setSelectedCountry] = useState(null);
@@ -42,28 +42,34 @@ export const GlobalMapPage = () => {
     2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025,
   ];
 
-  // Fetch Map Data
-  const fetchMapData = useCallback(async (year) => {
-    try {
-      setLoading(true);
-      setError(null);
-      const params = {};
-      if (year) {
-        params.year = year;
-      }
-      const res = await api.get("/map/countries", { params });
-      setMapData(res.data);
-    } catch (err) {
-      console.error("Failed to load geospatial map data:", err);
-      setError("Unable to load global map data. Please check network connection.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  // Fetch Map Data cleanly
   useEffect(() => {
-    fetchMapData(selectedYear);
-  }, [selectedYear, fetchMapData]);
+    let cancelled = false;
+    const params = {};
+    if (selectedYear) params.year = selectedYear;
+
+    api
+      .get("/map/countries", { params })
+      .then((res) => {
+        if (!cancelled) {
+          setMapData(res.data);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("Failed to load geospatial map data:", err);
+          setError("Unable to load global map data. Please check network connection.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear]);
 
   // Timeline Auto-Play Loop
   useEffect(() => {
@@ -116,20 +122,17 @@ export const GlobalMapPage = () => {
     setShowSearchResults(false);
   };
 
-  const formatCurrency = (val) => {
-    if (val === null || val === undefined) return "$0.00";
-    const abs = Math.abs(val);
-    const sign = val < 0 ? "-" : "";
-    if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-    if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-    if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(2)} M`;
-    return `${sign}$${abs.toFixed(2)}`;
-  };
+  const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
   const summary = mapData?.summary;
 
   return (
     <div style={styles.container}>
+      {error && (
+        <div style={{ marginBottom: "12px", padding: "10px 14px", borderRadius: "8px", backgroundColor: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.35)", color: "#fca5a5", fontSize: "13px" }}>
+          {error}
+        </div>
+      )}
       {/* Page Header */}
       <div style={styles.header}>
         <div>
@@ -147,7 +150,29 @@ export const GlobalMapPage = () => {
         </div>
       </div>
 
-      {/* Scope Info Callout */}
+      {/* View Mode Switcher */}
+      <div style={{ display: "flex", gap: "10px", marginBottom: "16px" }}>
+        <button
+          style={activeView === "map" ? styles.viewModeActive : styles.viewModeBtn}
+          onClick={() => setActiveView("map")}
+        >
+          <Globe2 size={15} />
+          <span>2D Choropleth World Map</span>
+        </button>
+        <button
+          style={activeView === "network" ? styles.viewModeActive : styles.viewModeBtn}
+          onClick={() => setActiveView("network")}
+        >
+          <Share2 size={15} />
+          <span>Bilateral Trade Network Graph</span>
+        </button>
+      </div>
+
+      {activeView === "network" ? (
+        <TradeNetworkGraph />
+      ) : (
+        <>
+          {/* Scope Info Callout */}
       <div style={styles.scopeNotice}>
         <div style={styles.noticeIcon}>
           <Info size={16} color="#3b82f6" />
@@ -375,11 +400,41 @@ export const GlobalMapPage = () => {
           onClose={() => setSelectedCountry(null)}
         />
       )}
+        </>
+      )}
     </div>
   );
 };
 
 const styles = {
+  viewModeBtn: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "8px 16px",
+    borderRadius: "8px",
+    backgroundColor: "#1e293b",
+    border: "1px solid #334155",
+    color: "#94a3b8",
+    fontSize: "13px",
+    fontWeight: "600",
+    cursor: "pointer",
+    transition: "all 0.2s ease",
+  },
+  viewModeActive: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "8px 16px",
+    borderRadius: "8px",
+    backgroundColor: "#0284c7",
+    border: "1px solid #38bdf8",
+    color: "#ffffff",
+    fontSize: "13px",
+    fontWeight: "600",
+    cursor: "pointer",
+    boxShadow: "0 4px 6px -1px rgba(2, 132, 199, 0.3)",
+  },
   container: {
     padding: "24px 32px",
     maxWidth: "1600px",

@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect } from "react";
 import api from "../api/client";
+import { formatCurrency as sharedFmt } from "../utils/formatters";
 import {
   SlidersHorizontal,
   TrendingDown,
@@ -19,12 +20,12 @@ import {
   BarChart3,
   Globe2,
   Layers,
-  HelpCircle,
+  Bookmark,
+  Trash2,
 } from "lucide-react";
 import {
   ResponsiveContainer,
   ComposedChart,
-  LineChart,
   BarChart,
   Area,
   Line,
@@ -36,16 +37,7 @@ import {
   Legend,
 } from "recharts";
 
-// Currency formatter
-const formatCurrency = (val) => {
-  if (val === null || val === undefined || isNaN(val)) return "$0.00";
-  const abs = Math.abs(val);
-  const sign = val < 0 ? "-" : "";
-  if (abs >= 1e12) return `${sign}$${(abs / 1e12).toFixed(2)} T`;
-  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)} B`;
-  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)} M`;
-  return `${sign}$${abs.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-};
+const formatCurrency = (val) => sharedFmt(val, { decimals: 2, spaced: true });
 
 const COMMON_REPORTERS = [
   { iso: "USA", name: "United States" },
@@ -82,7 +74,7 @@ export const ScenarioSimulatorPage = () => {
   // Preset scenarios & sector elasticities
   const [presets, setPresets] = useState([]);
   const [elasticities, setElasticities] = useState([]);
-  const [loadingInitial, setLoadingInitial] = useState(true);
+  const [_loadingInitial, setLoadingInitial] = useState(true);
 
   // Simulation parameters
   const [reporterIso, setReporterIso] = useState("USA");
@@ -95,40 +87,50 @@ export const ScenarioSimulatorPage = () => {
   const [projectionHorizon, setProjectionHorizon] = useState(4);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Simulation execution & results
+  // Simulation execution, saved scenarios & results
   const [simulationResult, setSimulationResult] = useState(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [savedScenarios, setSavedScenarios] = useState([]);
+  const [savingScenario, setSavingScenario] = useState(false);
 
-  // 1. Initial Load: Fetch presets and elasticities, then run initial simulation
+  // 1. Initial Load: Fetch presets, elasticities, saved scenarios & baseline simulation cleanly
   useEffect(() => {
-    const fetchMetadata = async () => {
-      try {
-        const [presetsRes, elastRes] = await Promise.all([
-          api.get("/simulator/presets"),
-          api.get("/simulator/elasticities"),
-        ]);
+    let cancelled = false;
+    Promise.all([
+      api.get("/simulator/presets"),
+      api.get("/simulator/elasticities"),
+      api.get("/workspace/scenarios").catch(() => ({ data: [] })),
+      api.post("/simulator/run", {
+        reporter_iso: "USA",
+        partner_iso: "CHN",
+        product_code: "85",
+        tariff_pct: 15.0,
+        demand_shock_pct: 0.0,
+        price_elasticity: -1.5,
+        diversion_rate: 0.4,
+        projection_horizon_years: 4,
+      }),
+    ])
+      .then(([presetsRes, elastRes, savedRes, simRes]) => {
+        if (cancelled) return;
         setPresets(presetsRes.data || []);
         setElasticities(elastRes.data || []);
-      } catch (err) {
+        setSavedScenarios(savedRes.data || []);
+        setSimulationResult(simRes.data || null);
+      })
+      .catch((err) => {
         console.warn("Could not load simulation metadata:", err.message);
-      } finally {
-        setLoadingInitial(false);
-      }
-    };
-    fetchMetadata();
-  }, []);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingInitial(false);
+      });
 
-  // Update default elasticity when product changes
-  useEffect(() => {
-    if (elasticities.length > 0) {
-      const match = elasticities.find((e) => e.product_code === productCode);
-      if (match) {
-        setCustomElasticity(match.default_elasticity);
-      }
-    }
-  }, [productCode, elasticities]);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 2. Trigger Simulation
   const executeSimulation = async (overrideParams = {}) => {
@@ -156,12 +158,60 @@ export const ScenarioSimulatorPage = () => {
     }
   };
 
-  // Run initial default simulation once initial metadata is ready
-  useEffect(() => {
-    if (!loadingInitial && !simulationResult) {
-      executeSimulation();
+  const handleSaveScenario = async () => {
+    if (!simulationResult || savingScenario) return;
+    setSavingScenario(true);
+    try {
+      const { baseline: b, shock_impact: s } = simulationResult;
+      const defaultName = `${b.reporter_iso} <- ${b.partner_iso} (HS ${b.product_code}) ${s.tariff_pct >= 0 ? "+" : ""}${s.tariff_pct}%`;
+      const res = await api.post("/workspace/scenarios", {
+        name: defaultName,
+        reporter_iso: b.reporter_iso,
+        partner_iso: b.partner_iso,
+        product_code: b.product_code,
+        tariff_pct: s.tariff_pct,
+        demand_shock_pct: s.demand_shock_pct,
+        custom_elasticity: s.effective_elasticity,
+        baseline_year: b.year,
+        baseline_imports_usd: b.baseline_imports,
+        simulated_imports_usd: s.simulated_imports,
+        annual_tariff_revenue_usd: s.annual_tariff_revenue,
+      });
+      setSavedScenarios((prev) => [res.data, ...prev]);
+    } catch (err) {
+      setError(err.response?.data?.detail || "Could not save scenario.");
+    } finally {
+      setSavingScenario(false);
     }
-  }, [loadingInitial]);
+  };
+
+  const handleDeleteSavedScenario = async (id) => {
+    try {
+      await api.delete(`/workspace/scenarios/${id}`);
+      setSavedScenarios((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      console.error("Failed to delete scenario:", err);
+    }
+  };
+
+  const handleLoadSavedScenario = (sc) => {
+    setReporterIso(sc.reporter_iso);
+    setPartnerIso(sc.partner_iso);
+    setProductCode(sc.product_code);
+    setTariffPct(sc.tariff_pct);
+    setDemandShockPct(sc.demand_shock_pct || 0);
+    if (sc.custom_elasticity !== null && sc.custom_elasticity !== undefined) {
+      setCustomElasticity(sc.custom_elasticity);
+    }
+    executeSimulation({
+      reporter_iso: sc.reporter_iso,
+      partner_iso: sc.partner_iso,
+      product_code: sc.product_code,
+      tariff_pct: sc.tariff_pct,
+      demand_shock_pct: sc.demand_shock_pct || 0,
+      price_elasticity: sc.custom_elasticity ?? customElasticity,
+    });
+  };
 
   // Handle Preset Selection
   const applyPreset = (preset) => {
@@ -346,7 +396,12 @@ export const ScenarioSimulatorPage = () => {
             </label>
             <select
               value={productCode}
-              onChange={(e) => setProductCode(e.target.value)}
+              onChange={(e) => {
+                const nextCode = e.target.value;
+                setProductCode(nextCode);
+                const match = elasticities.find((el) => el.product_code === nextCode);
+                if (match) setCustomElasticity(match.default_elasticity);
+              }}
               style={styles.selectInput}
             >
               {elasticities.map((item) => (
@@ -516,8 +571,8 @@ export const ScenarioSimulatorPage = () => {
           </div>
         )}
 
-        {/* Action Button */}
-        <div style={styles.actionsBar}>
+        {/* Action Buttons */}
+        <div style={{ ...styles.actionsBar, gap: "12px", flexWrap: "wrap" }}>
           <button
             onClick={() => executeSimulation()}
             disabled={running}
@@ -531,12 +586,68 @@ export const ScenarioSimulatorPage = () => {
             ) : (
               <>
                 <Sparkles size={18} />
-                <span>⚡ Run Policy Simulation</span>
+                <span>Run Policy Simulation</span>
               </>
             )}
           </button>
+          {simulationResult && (
+            <button
+              type="button"
+              onClick={handleSaveScenario}
+              disabled={savingScenario}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "8px",
+                padding: "12px 18px",
+                borderRadius: "10px",
+                border: "1px solid #334155",
+                backgroundColor: "#1e293b",
+                color: "#e2e8f0",
+                fontWeight: 600,
+                fontSize: "14px",
+                cursor: "pointer",
+              }}
+            >
+              <Bookmark size={16} color="#38bdf8" />
+              <span>{savingScenario ? "Saving..." : "Save Scenario"}</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {savedScenarios.length > 0 && (
+        <div style={{ marginBottom: "20px", padding: "14px 16px", backgroundColor: "#111827", border: "1px solid #1e293b", borderRadius: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "12px", fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", marginBottom: "10px" }}>
+            <Bookmark size={14} color="#38bdf8" />
+            <span>Saved Policy Scenarios ({savedScenarios.length})</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "10px" }}>
+            {savedScenarios.map((sc) => (
+              <div key={sc.id} style={{ backgroundColor: "#0f172a", border: "1px solid #1e293b", borderRadius: "8px", padding: "10px 12px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <button
+                  type="button"
+                  onClick={() => handleLoadSavedScenario(sc)}
+                  style={{ background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer", color: "#f8fafc", flex: 1 }}
+                >
+                  <div style={{ fontSize: "13px", fontWeight: 600 }}>{sc.name}</div>
+                  <div style={{ fontSize: "11px", color: "#94a3b8", marginTop: "2px" }}>
+                    Simulated: {formatCurrency(sc.simulated_imports_usd)} • Rev: {formatCurrency(sc.annual_tariff_revenue_usd)}
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSavedScenario(sc.id)}
+                  title="Delete saved scenario"
+                  style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", padding: "4px" }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div style={styles.errorBox}>

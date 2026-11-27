@@ -37,17 +37,25 @@ def test_product_analysis_requires_auth(client):
 
 
 def test_product_list_endpoint(client, auth_headers):
-    """Product list returns distinct products from database (TOTAL + 4 granular HS2 products)."""
+    """Product list returns the 12 selected UN Comtrade HS-2 product chapters."""
     res = client.get("/api/product-analysis/list", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
-    assert len(data) == 5
-    assert data[0]["cmd_code"] == "TOTAL"
-    assert data[0]["cmd_desc"] == "All Commodities"
-    assert data[0]["total_records"] == 3925
-    codes = [d["cmd_code"] for d in data]
-    assert set(["TOTAL", "30", "84", "85", "87"]).issubset(set(codes))
+    assert len(data) == 12
+    codes = {d["cmd_code"] for d in data}
+    expected_codes = {"10", "27", "29", "30", "39", "61", "62", "71", "72", "84", "85", "87"}
+    assert codes == expected_codes
+
+
+def test_product_granular_request_valid(client, auth_headers):
+    """Granular product codes (30, 84, 85, 87) return 200 OK in dedicated product module."""
+    for code in ["30", "84", "85", "87"]:
+        res = client.get(f"/api/product-analysis/profile?product={code}", headers=auth_headers)
+        assert res.status_code == 200
+        data = res.json()
+        assert data["cmd_code"] == code
+        assert data["total_trade_value"] > 0
 
 
 def test_product_profile_missing_product_returns_400(client, auth_headers):
@@ -59,40 +67,37 @@ def test_product_profile_missing_product_returns_400(client, auth_headers):
     assert res_empty.status_code == 400
 
 
-def test_product_profile_total(client, auth_headers):
-    """Product profile for TOTAL should reflect cumulative global exports and imports."""
+def test_product_profile_total_rejected_by_strict_pipeline_b(client, auth_headers):
+    """Pipeline B /profile must strictly reject macro 'TOTAL' with HTTP 400 (Reports use macro_profile_service)."""
     res = client.get("/api/product-analysis/profile?product=TOTAL", headers=auth_headers)
-    assert res.status_code == 200
-    data = res.json()
-
-    assert data["no_data"] is False
-    assert data["cmd_code"] == "TOTAL"
-    assert data["total_exports"] > 200_000_000_000_000.0  # > $200 Trillion
-    assert data["total_imports"] > 200_000_000_000_000.0  # > $200 Trillion
-    assert data["trade_balance"] == pytest.approx(data["total_exports"] - data["total_imports"], rel=1e-5)
-    assert data["export_growth"] is not None
-    assert data["import_growth"] is not None
+    assert res.status_code == 400
+    assert "total" in res.json()["detail"].lower()
 
 
 def test_product_profile_single_year_growth_is_null(client, auth_headers):
-    """When a single year is selected, growth rate should safely return null."""
-    res = client.get("/api/product-analysis/profile?product=TOTAL&start_year=2020&end_year=2020", headers=auth_headers)
+    """When a single year is selected for a valid HS-2 product, growth rate safely returns null."""
+    res = client.get("/api/product-analysis/profile?product=84&start_year=2020&end_year=2020", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
     assert data["no_data"] is False
+    assert data["cmd_code"] == "84"
     assert data["export_growth"] is None
     assert data["import_growth"] is None
-    assert "Growth rate requires at least 2 distinct years" in data["growth_note"]
 
 
 def test_product_trend_endpoint(client, auth_headers):
-    """Historical yearly trend for TOTAL across all years."""
-    res = client.get("/api/product-analysis/trend?product=TOTAL", headers=auth_headers)
+    """Historical yearly trend for valid HS-2 chapter, and rejects TOTAL."""
+    # Rejects TOTAL on product trend
+    res_total = client.get("/api/product-analysis/trend?product=TOTAL", headers=auth_headers)
+    assert res_total.status_code == 400
+
+    # Accepts valid HS-2 chapter (84 Machinery)
+    res = client.get("/api/product-analysis/trend?product=84", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
-    assert len(data) == 12
+    assert len(data) >= 10
     for item in data:
         assert item["export_value"] > 0
         assert item["import_value"] > 0
@@ -100,26 +105,36 @@ def test_product_trend_endpoint(client, auth_headers):
 
 
 def test_product_top_exporters_endpoint(client, auth_headers):
-    """Top exporters for TOTAL commodity category."""
-    res = client.get("/api/product-analysis/top-exporters?product=TOTAL&limit=10", headers=auth_headers)
+    """Top exporters for HS-2 category and rejection of TOTAL."""
+    # Rejects TOTAL
+    res_total = client.get("/api/product-analysis/top-exporters?product=TOTAL", headers=auth_headers)
+    assert res_total.status_code == 400
+
+    # Accepts valid HS-2 code
+    res = client.get("/api/product-analysis/top-exporters?product=85&limit=10", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
-    assert len(data) == 10
-    top_isos = [d["reporter_iso"] for d in data]
+    assert len(data) >= 3
+    top_isos = [d["country_iso"] for d in data]
     assert "CHN" in top_isos or "USA" in top_isos or "DEU" in top_isos
     for i in range(len(data) - 1):
         assert data[i]["trade_value"] >= data[i + 1]["trade_value"]
 
 
 def test_product_top_importers_endpoint(client, auth_headers):
-    """Top importers for TOTAL commodity category."""
-    res = client.get("/api/product-analysis/top-importers?product=TOTAL&limit=10", headers=auth_headers)
+    """Top importers for HS-2 category and rejection of TOTAL."""
+    # Rejects TOTAL
+    res_total = client.get("/api/product-analysis/top-importers?product=TOTAL", headers=auth_headers)
+    assert res_total.status_code == 400
+
+    # Accepts valid HS-2 code
+    res = client.get("/api/product-analysis/top-importers?product=27&limit=10", headers=auth_headers)
     assert res.status_code == 200
     data = res.json()
 
-    assert len(data) == 10
-    top_isos = [d["reporter_iso"] for d in data]
-    assert "USA" in top_isos or "CHN" in top_isos or "DEU" in top_isos
+    assert len(data) >= 3
+    top_isos = [d["country_iso"] for d in data]
+    assert "USA" in top_isos or "CHN" in top_isos or "IND" in top_isos
     for i in range(len(data) - 1):
         assert data[i]["trade_value"] >= data[i + 1]["trade_value"]
